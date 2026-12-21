@@ -26,6 +26,16 @@ describe("VariantPicker", () => {
     expect(screen.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   });
 
+  it("shows a not-for-sale notice and no Add to cart for a demo-shop product", () => {
+    render(<VariantPicker basePriceCents={200000} variants={variants} demo />);
+    expect(screen.getByText("LKR 2,500.00")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "L" })).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Showcase item — not for sale.");
+    expect(screen.getByRole("note")).toHaveTextContent("can't be added to the cart or ordered");
+    expect(screen.queryByRole("button", { name: "Add to cart" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Only 3 left")).not.toBeInTheDocument();
+  });
+
   it("hides the option list for a single standard variant", () => {
     render(<VariantPicker basePriceCents={150000} variants={[{ id: "x", size: null, colour: null, priceCents: null, stock: 1 }]} />);
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();

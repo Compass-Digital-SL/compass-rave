@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProductReviews } from "@/components/reviews/product-reviews";
 import { StarRating } from "@/components/reviews/star-rating";
+import { DemoBadge } from "@/components/storefront/demo-notice";
 import { ProductGallery } from "@/components/storefront/product-gallery";
 import { VariantPicker } from "@/components/storefront/variant-picker";
 import { SaveToWishlist } from "@/components/wishlist/save-to-wishlist";
@@ -23,6 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${product.name} — ${product.vendor.shopName}`,
     description,
     alternates: { canonical: `/shop/${product.vendor.slug}/${product.slug}` },
+    // Demo-shop listings are showcase items, not offers: keep them out of search results.
+    ...(product.vendor.isDemo && { robots: { index: false } }),
     openGraph: {
       title: product.name,
       description,
@@ -71,6 +74,7 @@ async function Product({ params }: Pick<Props, "params">) {
               <Link href={shopHref} className="text-neon-cyan hover:underline">
                 {product.vendor.shopName}
               </Link>
+              {product.vendor.isDemo && <DemoBadge className="ml-2 align-middle" />}
             </p>
             {rating.average !== null && (
               <a href="#reviews-heading" className="mt-2 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
@@ -81,7 +85,7 @@ async function Product({ params }: Pick<Props, "params">) {
               </a>
             )}
           </div>
-          <VariantPicker basePriceCents={product.priceCents} variants={product.variants} />
+          <VariantPicker basePriceCents={product.priceCents} variants={product.variants} demo={product.vendor.isDemo} />
           <Suspense fallback={<div className="h-8 w-44 animate-pulse rounded-md bg-card" aria-hidden />}>
             <SaveToWishlist productId={product.id} productPath={productPath} />
           </Suspense>
@@ -117,14 +121,17 @@ function ProductJsonLd({ product, rating }: { product: ProductPageData; rating: 
     ...(rating.average !== null && {
       aggregateRating: { "@type": "AggregateRating", ratingValue: rating.average, reviewCount: rating.count, bestRating: 5, worstRating: 1 },
     }),
-    offers: {
-      "@type": "AggregateOffer",
-      priceCurrency: "LKR",
-      lowPrice: (min / 100).toFixed(2),
-      highPrice: (max / 100).toFixed(2),
-      offerCount: product.variants.length,
-      availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-    },
+    // A demo-shop product is not on sale, so it advertises no offer.
+    ...(!product.vendor.isDemo && {
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency: "LKR",
+        lowPrice: (min / 100).toFixed(2),
+        highPrice: (max / 100).toFixed(2),
+        offerCount: product.variants.length,
+        availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      },
+    }),
   };
   // Escape "<" so product text can't close the script tag.
   const json = JSON.stringify(data).replace(/</g, "\\u003c");

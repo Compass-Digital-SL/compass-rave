@@ -13,7 +13,7 @@ import {
   type RentalFilters,
 } from "@/lib/rentals/rules";
 import { PRODUCT_REVIEWS_SHOWN, ratingSummary, visibleReviewWhere, type RatingSummary } from "@/lib/reviews/rules";
-import { visibleProductWhere, visibleVendorWhere } from "@/lib/subscriptions/rules";
+import { liveSubscriptionWhere, visibleProductWhere, visibleVendorWhere } from "@/lib/subscriptions/rules";
 import { MAX_WISHLIST_ITEMS, wishlistEntries } from "@/lib/wishlist/rules";
 import {
   PAGE_SIZE,
@@ -42,7 +42,7 @@ const cardSelect = {
   name: true,
   slug: true,
   priceCents: true,
-  vendor: { select: { shopName: true, slug: true } },
+  vendor: { select: { shopName: true, slug: true, isDemo: true } },
   images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true, alt: true } },
   variants: { select: { priceCents: true, stock: true } },
 } as const;
@@ -74,7 +74,7 @@ const FEATURED_CANDIDATES = 200;
  */
 export async function getHomeProducts(now: Date) {
   const where = visibleProductWhere(now);
-  const liveSubscription = where.vendor.subscriptions.some;
+  const liveSubscription = liveSubscriptionWhere(now);
   const [candidates, newest] = await Promise.all([
     db.product.findMany({
       where: { ...where, isFeatured: true },
@@ -108,7 +108,7 @@ export async function getHomeProducts(now: Date) {
       name: p.name,
       slug: p.slug,
       priceCents: p.priceCents,
-      vendor: { shopName: p.vendor.shopName, slug: p.vendor.slug },
+      vendor: { shopName: p.vendor.shopName, slug: p.vendor.slug, isDemo: p.vendor.isDemo },
       images: p.images,
       variants: p.variants,
     }));
@@ -147,7 +147,7 @@ export const getCategory = cache((slug: string) =>
 export const getVisibleVendor = cache(async (slug: string) =>
   db.vendor.findFirst({
     where: { ...visibleVendorWhere(await requestNow()), slug },
-    select: { id: true, shopName: true, slug: true, description: true },
+    select: { id: true, shopName: true, slug: true, description: true, isDemo: true },
   }),
 );
 
@@ -161,7 +161,7 @@ export const getVisibleProduct = cache(async (vendorSlug: string, productSlug: s
       slug: true,
       description: true,
       priceCents: true,
-      vendor: { select: { shopName: true, slug: true } },
+      vendor: { select: { shopName: true, slug: true, isDemo: true } },
       category: { select: { name: true, slug: true } },
       images: { orderBy: { sortOrder: "asc" }, select: { id: true, url: true, alt: true } },
       variants: {

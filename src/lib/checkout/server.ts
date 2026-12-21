@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { CartItem } from "@/lib/cart/cart";
 import { db } from "@/lib/db";
-import { visibleProductWhere } from "@/lib/subscriptions/rules";
+import { purchasableProductWhere } from "@/lib/subscriptions/rules";
 import { claimCouponUse, loadCoupon } from "@/lib/coupons/server";
 import type { CouponRow } from "@/lib/coupons/rules";
 import { applyCoupon, buildOrderPlan, formatOrderNumber, type CartProblem, type OrderPlan, type PricedVariant } from "./rules";
@@ -10,11 +10,11 @@ import type { CheckoutInput } from "./schemas";
 
 type Client = Pick<typeof db, "productVariant" | "order">;
 
-/** Variants in the cart whose product is publicly visible right now (price + stock source of truth). */
+/** Variants in the cart whose product can be bought right now: visible, not from a demo shop (price + stock source of truth). */
 export async function loadCartVariants(client: Client, variantIds: string[], now: Date): Promise<PricedVariant[]> {
   if (variantIds.length === 0) return [];
   const rows = await client.productVariant.findMany({
-    where: { id: { in: variantIds }, product: visibleProductWhere(now) },
+    where: { id: { in: variantIds }, product: purchasableProductWhere(now) },
     select: {
       id: true,
       size: true,
@@ -122,7 +122,7 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
         const lines = plan.vendors.flatMap((g) => g.lines).sort((a, b) => a.variantId.localeCompare(b.variantId));
         for (const line of lines) {
           const { count } = await tx.productVariant.updateMany({
-            where: { id: line.variantId, stock: { gte: line.quantity }, product: visibleProductWhere(now) },
+            where: { id: line.variantId, stock: { gte: line.quantity }, product: purchasableProductWhere(now) },
             data: { stock: { decrement: line.quantity } },
           });
           if (count !== 1) {

@@ -175,6 +175,9 @@ model Vendor {
   status            VendorStatus @default(PENDING)
   rejectionReason   String?
   approvedAt        DateTime?
+  // Showcase shop run by the platform, not a real seller: public without a subscription, its products
+  // can be browsed but never bought (checkout uses `purchasableProductWhere`). Set only by scripts/create-demo-shops.ts.
+  isDemo            Boolean      @default(false)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 

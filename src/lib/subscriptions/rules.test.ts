@@ -9,6 +9,8 @@ import {
   paidPeriod,
   productAllowance,
   slipGate,
+  liveSubscriptionWhere,
+  purchasableProductWhere,
   visibleProductWhere,
   visibleVendorWhere,
 } from "./rules";
@@ -85,14 +87,22 @@ describe("paidPeriod", () => {
 });
 
 describe("visibility filters", () => {
-  it("requires an approved vendor with a live subscription inside the grace window", () => {
+  it("requires an approved vendor with a live subscription inside the grace window, or a demo shop", () => {
+    expect(liveSubscriptionWhere(now)).toEqual({ status: { in: ["ACTIVE", "PAST_DUE"] }, currentPeriodEnd: { gt: daysFromNow(-3) } });
     expect(visibleVendorWhere(now)).toEqual({
       status: "APPROVED",
-      subscriptions: { some: { status: { in: ["ACTIVE", "PAST_DUE"] }, currentPeriodEnd: { gt: daysFromNow(-3) } } },
+      OR: [{ isDemo: true }, { subscriptions: { some: liveSubscriptionWhere(now) } }],
     });
   });
   it("shows only active products of visible vendors", () => {
     expect(visibleProductWhere(now)).toEqual({ status: "ACTIVE", hiddenAt: null, vendor: visibleVendorWhere(now) });
+  });
+  it("only lets products of real (non-demo) visible vendors be bought", () => {
+    expect(purchasableProductWhere(now)).toEqual({
+      status: "ACTIVE",
+      hiddenAt: null,
+      vendor: { ...visibleVendorWhere(now), isDemo: false },
+    });
   });
 });
 

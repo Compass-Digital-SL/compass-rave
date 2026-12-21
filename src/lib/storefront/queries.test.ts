@@ -30,9 +30,11 @@ const {
 const now = new Date("2026-11-25T12:00:00Z");
 // Paid periods must end after now − 3 days grace.
 const liveCutoff = new Date("2026-11-22T12:00:00Z");
+const liveSubscription = { status: { in: ["ACTIVE", "PAST_DUE"] }, currentPeriodEnd: { gt: liveCutoff } };
+// Approved with a live subscription, or a platform demo shop (browsable, never purchasable).
 const visibleVendor = {
   status: "APPROVED",
-  subscriptions: { some: { status: { in: ["ACTIVE", "PAST_DUE"] }, currentPeriodEnd: { gt: liveCutoff } } },
+  OR: [{ isDemo: true }, { subscriptions: { some: liveSubscription } }],
 };
 
 beforeEach(() => {
@@ -70,7 +72,7 @@ describe("getHomeProducts", () => {
     expect(featured).toEqual({ ...visibleProductWhere(now), isFeatured: true });
     expect(newest).toEqual(visibleProductWhere(now));
     const featuredArgs = vi.mocked(db.product.findMany).mock.calls[0][0] as { select: { vendor: { select: { subscriptions: unknown } } } };
-    expect(featuredArgs.select.vendor.select.subscriptions).toMatchObject({ where: visibleVendor.subscriptions.some, take: 1 });
+    expect(featuredArgs.select.vendor.select.subscriptions).toMatchObject({ where: liveSubscription, take: 1 });
   });
 
   it("caps featured products at each shop's live slots and returns card data only", async () => {
@@ -93,7 +95,7 @@ describe("getHomeProducts", () => {
     ] as never);
     const { featured } = await getHomeProducts(now);
     expect(featured.map((p) => p.id)).toEqual(["b1", "a2", "a1"]);
-    expect(featured[0]).toEqual({ id: "b1", name: "b1", slug: "b1", priceCents: 1000, vendor: { shopName: "shop-b", slug: "shop-b" }, images: [], variants: [] });
+    expect(featured[0]).toEqual({ id: "b1", name: "b1", slug: "b1", priceCents: 1000, vendor: { shopName: "shop-b", slug: "shop-b", isDemo: undefined }, images: [], variants: [] });
   });
 });
 
@@ -156,7 +158,7 @@ describe("getWishlist", () => {
 });
 
 describe("rentals", () => {
-  const visibleRental = { status: "ACTIVE", vendor: visibleVendor };
+  const visibleRental = { status: "ACTIVE", vendor: { ...visibleVendor, isDemo: false } };
 
   it("lists only ACTIVE rentals of visible shops, paged", async () => {
     vi.mocked(db.rentalItem.count).mockResolvedValue(30);
@@ -179,7 +181,7 @@ describe("rentals", () => {
       expect(vi.mocked(db.rentalItem.findFirst).mock.calls[0][0]?.where).toEqual({
         status: "ACTIVE",
         slug: "fog",
-        vendor: { ...visibleVendor, slug: "neon-hub" },
+        vendor: { ...visibleVendor, isDemo: false, slug: "neon-hub" },
       });
     } finally {
       vi.useRealTimers();

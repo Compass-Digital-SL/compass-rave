@@ -3,13 +3,14 @@ import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import { priceRange } from "@/lib/storefront/catalog";
 import { formatLkr } from "@/lib/subscriptions/rules";
+import { DemoBadge } from "./demo-notice";
 
 export type ProductCardProduct = {
   id: string;
   name: string;
   slug: string;
   priceCents: number;
-  vendor: { shopName: string; slug: string };
+  vendor: { shopName: string; slug: string; isDemo?: boolean };
   images: { url: string; alt: string | null }[];
   variants: { priceCents: number | null; stock: number }[];
 };
@@ -39,10 +40,14 @@ export function ProductCard({ product }: { product: ProductCardProduct }) {
             <ImageOff className="size-8" />
           </div>
         )}
-        {!inStock && (
-          <span className="absolute top-2 left-2 rounded-full bg-background/80 px-2 py-0.5 text-xs text-muted-foreground">
-            Sold out
-          </span>
+        {product.vendor.isDemo ? (
+          <DemoBadge className="absolute top-2 left-2" />
+        ) : (
+          !inStock && (
+            <span className="absolute top-2 left-2 rounded-full bg-background/80 px-2 py-0.5 text-xs text-muted-foreground">
+              Sold out
+            </span>
+          )
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">

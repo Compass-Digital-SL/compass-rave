@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AddToCart } from "@/components/cart/add-to-cart";
+import { DemoNotice } from "@/components/storefront/demo-notice";
 import { effectivePriceCents, variantLabel } from "@/lib/storefront/catalog";
 import { formatLkr } from "@/lib/subscriptions/rules";
 import { cn } from "@/lib/utils";
@@ -10,9 +11,18 @@ type Variant = { id: string; size: string | null; colour: string | null; priceCe
 
 /**
  * Option picker for a product's variants: shows the chosen option's price and stock.
- * Starts on the first option in stock.
+ * Starts on the first option in stock. A demo shop's product (`demo`) shows a "not for sale" notice
+ * instead of stock and Add to cart (checkout refuses it on the server too).
  */
-export function VariantPicker({ basePriceCents, variants }: { basePriceCents: number; variants: Variant[] }) {
+export function VariantPicker({
+  basePriceCents,
+  variants,
+  demo = false,
+}: {
+  basePriceCents: number;
+  variants: Variant[];
+  demo?: boolean;
+}) {
   const [selectedId, setSelectedId] = useState(() => (variants.find((v) => v.stock > 0) ?? variants[0])?.id);
   const selected = variants.find((v) => v.id === selectedId) ?? variants[0];
   const price = selected ? effectivePriceCents(basePriceCents, selected) : basePriceCents;
@@ -56,15 +66,21 @@ export function VariantPicker({ basePriceCents, variants }: { basePriceCents: nu
         </fieldset>
       )}
 
-      <p className={cn("text-sm", selected && selected.stock > 0 ? "text-primary" : "text-destructive")} aria-live="polite">
-        {selected && selected.stock > 0
-          ? selected.stock <= 5
-            ? `Only ${selected.stock} left`
-            : "In stock"
-          : "Sold out"}
-      </p>
+      {demo ? (
+        <DemoNotice kind="product" />
+      ) : (
+        <>
+          <p className={cn("text-sm", selected && selected.stock > 0 ? "text-primary" : "text-destructive")} aria-live="polite">
+            {selected && selected.stock > 0
+              ? selected.stock <= 5
+                ? `Only ${selected.stock} left`
+                : "In stock"
+              : "Sold out"}
+          </p>
 
-      {selected && <AddToCart key={selected.id} variantId={selected.id} stock={selected.stock} />}
+          {selected && <AddToCart key={selected.id} variantId={selected.id} stock={selected.stock} />}
+        </>
+      )}
     </div>
   );
 }

@@ -59,22 +59,31 @@ export function paidPeriod(currentPeriodEnd: Date | null, now: Date): { start: D
   return { start, end: addMonths(start) };
 }
 
-/** Prisma `where` for vendors whose shop is public: approved with a live subscription. */
+/** Prisma `where` for a subscription that keeps its shop public (live status, inside the grace period). */
+export function liveSubscriptionWhere(now: Date) {
+  return { status: { in: [...LIVE_STATUSES] }, currentPeriodEnd: { gt: visibilityCutoff(now) } };
+}
+
+/**
+ * Prisma `where` for vendors whose shop is public: approved, and either with a live subscription or a
+ * platform demo shop (`isDemo`, no subscription needed — its products can't be bought, see `purchasableProductWhere`).
+ */
 export function visibleVendorWhere(now: Date) {
   return {
     status: "APPROVED" as const,
-    subscriptions: {
-      some: {
-        status: { in: [...LIVE_STATUSES] },
-        currentPeriodEnd: { gt: visibilityCutoff(now) },
-      },
-    },
+    OR: [{ isDemo: true }, { subscriptions: { some: liveSubscriptionWhere(now) } }],
   };
 }
 
 /** Prisma `where` for publicly visible products: active, not hidden by an admin, from a visible vendor. */
 export function visibleProductWhere(now: Date) {
   return { status: "ACTIVE" as const, hiddenAt: null, vendor: visibleVendorWhere(now) };
+}
+
+/** Prisma `where` for products that can be ordered: publicly visible and not from a demo shop. */
+export function purchasableProductWhere(now: Date) {
+  const where = visibleProductWhere(now);
+  return { ...where, vendor: { ...where.vendor, isDemo: false } };
 }
 
 export type ProductAllowance = { max: number; used: number; remaining: number };

@@ -15,7 +15,8 @@ export function rentalSlugBase(name: string): string {
 
 /** Prisma `where` for publicly visible rentals: ACTIVE, from an approved shop with a live subscription. */
 export function visibleRentalWhere(now: Date) {
-  return { status: "ACTIVE" as const, vendor: visibleVendorWhere(now) };
+  // Demo shops (not real sellers) never show rentals, so nothing can be booked from them.
+  return { status: "ACTIVE" as const, vendor: { ...visibleVendorWhere(now), isDemo: false } };
 }
 
 export type RentalFilters = { q?: string; page: number };

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Store } from "lucide-react";
 import { RentalGrid } from "@/components/rentals/rental-card";
 import { StarRating } from "@/components/reviews/star-rating";
+import { DemoBadge, DemoNotice } from "@/components/storefront/demo-notice";
 import { ListingSkeleton } from "@/components/storefront/listing-skeleton";
 import { ProductBrowser } from "@/components/storefront/product-browser";
 import { metaDescription } from "@/lib/storefront/catalog";
@@ -19,10 +20,11 @@ export async function generateMetadata({ params }: PageProps<"/shop/[vendorSlug]
     title: vendor.shopName,
     description: metaDescription(vendor.description, `Shop ${vendor.shopName} on acyncravers.lk.`),
     alternates: { canonical: `/shop/${vendor.slug}` },
+    ...(vendor.isDemo && { robots: { index: false } }),
   };
 }
 
-/** A vendor's public shop: only shown while the vendor is approved with a live subscription. */
+/** A vendor's public shop: only shown while the vendor is approved with a live subscription (or is a demo shop). */
 export default function VendorShopPage({ params, searchParams }: PageProps<"/shop/[vendorSlug]">) {
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
@@ -47,7 +49,10 @@ async function VendorShop({ params, searchParams }: PageProps<"/shop/[vendorSlug
       <header className="mt-4 flex items-start gap-4 rounded-xl border border-border bg-card p-6">
         <Store className="size-10 shrink-0 text-neon-pink" aria-hidden />
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-bold tracking-tight break-words md:text-3xl">{vendor.shopName}</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight break-words md:text-3xl">
+            {vendor.shopName}
+            {vendor.isDemo && <DemoBadge className="ml-3 align-middle" />}
+          </h1>
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             {rating.average !== null ? (
               <>
@@ -66,6 +71,11 @@ async function VendorShop({ params, searchParams }: PageProps<"/shop/[vendorSlug
           )}
         </div>
       </header>
+      {vendor.isDemo && (
+        <div className="mt-4">
+          <DemoNotice kind="shop" />
+        </div>
+      )}
       {rentals.length > 0 && (
         <section aria-labelledby="shop-rentals" className="mt-8">
           <h2 id="shop-rentals" className="mb-4 font-heading text-xl font-semibold">

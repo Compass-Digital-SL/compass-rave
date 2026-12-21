@@ -76,6 +76,9 @@ describe("placeCodOrder", () => {
     const where = tx.productVariant.findMany.mock.calls[0][0].where;
     expect(where.id).toEqual({ in: ["a", "b"] });
     expect(where.product.status).toBe("ACTIVE");
+    // Demo-shop products are never purchasable: excluded when loading and when decrementing stock.
+    expect(where.product.vendor.isDemo).toBe(false);
+    expect(tx.productVariant.updateMany.mock.calls[0][0].where.product.vendor.isDemo).toBe(false);
 
     expect(tx.productVariant.updateMany.mock.calls.map((c) => c[0].where.id)).toEqual(["a", "b"]);
     expect(tx.productVariant.updateMany.mock.calls[0][0]).toMatchObject({
@@ -245,5 +248,13 @@ describe("quoteItems", () => {
     const plan = await quoteItems([{ variantId: "a", quantity: 1 }], now);
     expect(plan.totalCents).toBe(500_00);
     expect(plan.vendors[0].lines[0].imageUrl).toBe("https://img/a.jpg");
+  });
+
+  it("treats a demo-shop item as unavailable (the purchasable filter leaves it out)", async () => {
+    vi.mocked(db.productVariant.findMany).mockResolvedValue([] as never);
+    const plan = await quoteItems([{ variantId: "demo-variant", quantity: 1 }], now);
+    expect(vi.mocked(db.productVariant.findMany).mock.lastCall?.[0]?.where?.product).toMatchObject({ vendor: { isDemo: false } });
+    expect(plan.vendors).toEqual([]);
+    expect(plan.problems).toEqual([{ variantId: "demo-variant", kind: "unavailable" }]);
   });
 });
