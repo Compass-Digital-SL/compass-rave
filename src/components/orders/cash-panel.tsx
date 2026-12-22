@@ -20,6 +20,7 @@ export function CashPanel({
     subtotalCents: number;
     shippingCents: number;
     discountCents: number;
+    platformDiscountCents: number;
     codCollector: CodCollector | null;
     codCollectedCents: number | null;
     codCollectedAt: Date | null;
@@ -50,8 +51,14 @@ export function CashPanel({
       )}
       {part.commissionBps !== null && (
         <p className="text-muted-foreground">
-          Commission {bpsToPercent(part.commissionBps)}% of items: {formatLkr(part.commissionCents ?? 0)}
+          Commission {bpsToPercent(part.commissionBps)}% of items{part.discountCents > 0 && " after the coupon"}: {formatLkr(part.commissionCents ?? 0)}
           {part.status === "CANCELLED" ? " — not charged, cancelled" : part.status === "DELIVERED" ? "" : " — due on delivery"}
+        </p>
+      )}
+
+      {part.platformDiscountCents > 0 && part.status !== "CANCELLED" && (
+        <p className="text-muted-foreground">
+          acyncravers.lk coupon: {formatLkr(part.platformDiscountCents)} {part.status === "DELIVERED" ? "paid back to the shop in its balance" : "is paid back to the shop on delivery"}
         </p>
       )}
 

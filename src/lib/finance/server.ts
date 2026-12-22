@@ -2,7 +2,7 @@ import "server-only";
 import type { LedgerEntryType } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { partTotalCents } from "@/lib/orders/rules";
-import { DEFAULT_SETTINGS, codPaymentStatus, platformHeldCents } from "./rules";
+import { DEFAULT_SETTINGS, codPaymentStatus, platformHeldCents, refundEffects } from "./rules";
 
 export type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -84,7 +84,7 @@ export async function syncCodPaymentStatus(tx: Tx, orderId: string): Promise<voi
   if (status !== order.paymentStatus) await tx.order.update({ where: { id: orderId }, data: { paymentStatus: status } });
 }
 
-/** Money effects of delivering a COD part: commission becomes due; a part with nothing to pay needs no cash record. */
+/** Money effects of delivering a COD part: commission becomes due, a platform coupon is paid back to the shop; a part with nothing to pay needs no cash record. */
 export async function onPartDelivered(tx: Tx, vendorOrderId: string, by: string, now: Date): Promise<void> {
   const part = await tx.vendorOrder.findUniqueOrThrow({
     where: { id: vendorOrderId },
@@ -93,6 +93,7 @@ export async function onPartDelivered(tx: Tx, vendorOrderId: string, by: string,
       orderId: true,
       vendorId: true,
       commissionCents: true,
+      platformDiscountCents: true,
       subtotalCents: true,
       shippingCents: true,
       discountCents: true,
@@ -109,6 +110,14 @@ export async function onPartDelivered(tx: Tx, vendorOrderId: string, by: string,
     key: `commission:${part.id}`,
     by,
   });
+  await postLedger(tx, {
+    vendorId: part.vendorId,
+    vendorOrderId: part.id,
+    type: "COUPON_CREDIT",
+    amountCents: part.platformDiscountCents,
+    key: `coupon:${part.id}`,
+    by,
+  });
   if (partTotalCents(part) === 0) {
     await tx.vendorOrder.update({
       where: { id: part.id },
@@ -116,6 +125,53 @@ export async function onPartDelivered(tx: Tx, vendorOrderId: string, by: string,
     });
   }
   await syncCodPaymentStatus(tx, part.orderId);
+}
+
+/**
+ * Posts whatever is still missing so the ledger matches the part's refunds: commission given back and platform
+ * coupon money taken back. Only ever adds entries; run after a refund or a cash correction (Order row locked).
+ */
+export async function postRefundEffects(tx: Tx, vendorOrderId: string, by: string, returnRequestId?: string): Promise<void> {
+  const part = await tx.vendorOrder.findUniqueOrThrow({
+    where: { id: vendorOrderId },
+    select: {
+      vendorId: true,
+      subtotalCents: true,
+      discountCents: true,
+      platformDiscountCents: true,
+      commissionBps: true,
+      codCollectedCents: true,
+      returnRequests: {
+        where: { status: "REFUNDED" },
+        select: { itemsCents: true, approvedCents: true, items: { select: { quantity: true, orderItem: { select: { unitPriceCents: true } } } } },
+      },
+    },
+  });
+  if (part.returnRequests.length === 0) return;
+  const due = refundEffects(
+    part,
+    part.returnRequests.map((r) => ({
+      itemsCents: r.itemsCents,
+      approvedCents: r.approvedCents ?? 0,
+      grossCents: r.items.reduce((s, i) => s + i.quantity * i.orderItem.unitPriceCents, 0),
+    })),
+  );
+  for (const [type, totalCents] of [
+    ["COMMISSION_REVERSAL", due.commissionCents],
+    ["COUPON_CREDIT_REVERSAL", -due.couponCents],
+  ] as const) {
+    const posted = await tx.vendorLedgerEntry.aggregate({ where: { vendorOrderId, type }, _sum: { amountCents: true }, _count: true });
+    await postLedger(tx, {
+      vendorId: part.vendorId,
+      vendorOrderId,
+      returnRequestId,
+      type,
+      amountCents: totalCents - (posted._sum.amountCents ?? 0),
+      key: `${type.toLowerCase()}:${vendorOrderId}:${posted._count + 1}`,
+      note: returnRequestId ? undefined : "Cash correction",
+      by,
+    });
+  }
 }
 
 /** Writes a cash record and keeps the ledger equal to the COD cash the platform holds for the shop. */
@@ -148,5 +204,6 @@ export async function writeCashRecord(
     note: posted > 0 ? "Correction" : undefined,
     by,
   });
+  await postRefundEffects(tx, part.id, by);
   await syncCodPaymentStatus(tx, part.orderId);
 }

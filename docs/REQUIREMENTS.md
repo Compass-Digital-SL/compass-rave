@@ -10,7 +10,8 @@ Multi-vendor marketplace in Sri Lanka for EDM party and event essentials (t-shir
 | Area | Decision |
 |---|---|
 | Market | Sri Lanka only, LKR |
-| Platform revenue | Tiered monthly vendor subscription (Basic / Pro / Premium) + commission on delivered sales (owner, 2026-12-22; replaces "no commission"; rate 0% until the owner sets it) |
+| Platform revenue | Tiered monthly vendor subscription (Basic / Pro / Premium) + 5% commission on the discounted item subtotal of delivered orders, never on delivery fees (owner, 2026-12-22; replaces "no commission"; admin can change it for new orders) |
+| Coupon cost | The platform pays for platform coupons, a shop for its own ([COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md) section 4) |
 | Subscription payment | PayHere recurring card **or** bank transfer (slip upload, admin verifies) |
 | Customer payment | Cash on Delivery at launch; PayHere online is off until a marketplace model is confirmed (owner, 2026-12-22) |
 | COD money | The shop or its courier collects it unless an admin records otherwise; shops pay commission by bank transfer ([COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md)) |

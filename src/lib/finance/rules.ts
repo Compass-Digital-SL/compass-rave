@@ -3,7 +3,7 @@ import type { CodCollector, LedgerEntryType, PaymentStatus, VendorOrderStatus } 
 /** Marketplace accounting rules (T-37). All money is integer LKR cents. See docs/COD_LAUNCH_PLAN.md. */
 
 export const MAX_COMMISSION_BPS = 5000;
-export const DEFAULT_SETTINGS = { commissionBps: 0, returnWindowDays: 7 } as const;
+export const DEFAULT_SETTINGS = { commissionBps: 500, returnWindowDays: 7 } as const;
 
 /** Commission on an amount: basis points, rounded to the nearest cent. */
 export function commissionOn(baseCents: number, bps: number): number {
@@ -15,18 +15,34 @@ export function commissionBase(part: { subtotalCents: number; discountCents: num
   return part.subtotalCents - part.discountCents;
 }
 
+type RefundedPart = {
+  subtotalCents: number;
+  discountCents: number;
+  platformDiscountCents: number;
+  commissionBps: number | null;
+  codCollectedCents: number | null;
+};
+/** One paid refund: what the items were worth, what was refunded, and the items' price before the coupon. */
+type PaidRefund = { itemsCents: number; approvedCents: number; grossCents: number };
+
 /**
- * Commission to give back for a refund: what was charged minus what the kept items would cost,
- * minus what earlier refunds already gave back. A full refund therefore returns exactly all of it.
+ * What all refunds of a part so far undo, in total: commission given back to the shop, and platform coupon
+ * money taken back from it, both in proportion to the item value refunded. Refunding everything the customer
+ * paid undoes both completely, even when they had paid short.
  */
-export function commissionReversal(input: {
-  baseCents: number;
-  bps: number;
-  refundedItemsCents: number; // all refunds so far, this one included
-  alreadyReversedCents: number;
-}): number {
-  const kept = commissionOn(input.baseCents - input.refundedItemsCents, input.bps);
-  return Math.max(0, commissionOn(input.baseCents, input.bps) - kept - input.alreadyReversedCents);
+export function refundEffects(part: RefundedPart, refunds: PaidRefund[]): { commissionCents: number; couponCents: number } {
+  const base = commissionBase(part);
+  const bps = part.commissionBps ?? 0;
+  const refunded = refunds.reduce((s, r) => s + r.approvedCents, 0);
+  const everything = refunded > 0 && refunded >= (part.codCollectedCents ?? 0);
+  // The items come first in a partial refund; anything above their value is delivery, which had no commission.
+  const items = everything ? base : Math.min(base, refunds.reduce((s, r) => s + Math.min(r.itemsCents, r.approvedCents), 0));
+  // When a coupon made the items free there is no money to compare, so the returned items' own price counts.
+  const [whole, back] = base > 0 ? [base, items] : [part.subtotalCents, refunds.reduce((s, r) => s + r.grossCents, 0)];
+  return {
+    commissionCents: commissionOn(base, bps) - commissionOn(base - items, bps),
+    couponCents: whole > 0 ? part.platformDiscountCents - Math.round((part.platformDiscountCents * (whole - back)) / whole) : 0,
+  };
 }
 
 export const COLLECTOR_LABEL: Record<CodCollector, string> = {
@@ -86,6 +102,8 @@ export function codPaymentStatus(
 export const LEDGER_LABEL: Record<LedgerEntryType, string> = {
   COMMISSION: "Commission",
   COMMISSION_REVERSAL: "Commission returned (refund)",
+  COUPON_CREDIT: "acyncravers.lk coupon paid back to the shop",
+  COUPON_CREDIT_REVERSAL: "Coupon money taken back (refund)",
   COD_RECEIVED: "COD cash received by acyncravers.lk",
   PLATFORM_REFUND: "Refund paid by acyncravers.lk",
   PAYOUT: "Payout to shop",

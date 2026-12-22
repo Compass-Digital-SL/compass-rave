@@ -27,13 +27,14 @@ export async function GET(request: Request) {
           ]),
         )
       : toCsv(
-          ["Delivered", "Order", "Shop", "Items LKR", "Coupon LKR", "Delivery LKR", "Customer owes LKR", "Cash collected by", "Cash received LKR", "Recorded by", "Commission %", "Commission LKR", "Refunded LKR", "Note"],
+          ["Delivered", "Order", "Shop", "Items LKR", "Coupon LKR", "of which paid by acyncravers.lk LKR", "Delivery LKR", "Customer owes LKR", "Cash collected by", "Cash received LKR", "Recorded by", "Commission %", "Commission LKR", "Refunded LKR", "Note"],
           (await orderExportRows(period)).map((r) => [
             r.deliveredAt && formatOrderDate(r.deliveredAt),
             r.order.orderNumber,
             r.vendor.shopName,
             lkr(r.subtotalCents),
             lkr(r.discountCents),
+            lkr(r.platformDiscountCents),
             lkr(r.shippingCents),
             lkr(r.dueCents),
             r.codCollector,

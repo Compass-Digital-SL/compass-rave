@@ -180,6 +180,98 @@ describe("delivery fee and commission at checkout", () => {
   });
 });
 
+describe("launch commission (5%) and who pays for coupons", () => {
+  const coupon = (code: string, vendorId: string | null, value = 10) => db.coupon.create({ data: { code, vendorId, type: "PERCENT", value } });
+  const refund = async (id: string, item: string, qty: number, amount: string) => {
+    as(null);
+    expect(await returns.requestReturn(undefined, form({ vendorOrderId: id, reason: "DAMAGED", details: "It does not light up.", [`qty:${item}`]: String(qty) }))).toEqual({ ok: true });
+    const r = await db.returnRequest.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
+    as(a.user);
+    const steps: Record<string, string>[] = [{ step: "APPROVE", amount, note: "Agreed" }, { step: "RECEIVE" }, { step: "REFUND", method: "CASH", reference: "By hand" }];
+    for (const s of steps) {
+      expect(await returns.vendorReturnStep(undefined, form({ id: r.id, ...s }))).toEqual({ ok: true });
+    }
+  };
+  beforeEach(() => db.platformSettings.deleteMany()); // a new site: nothing saved yet
+
+  it("charges 5% before an admin saves anything, and the database has the same default", async () => {
+    const o = await order([[a, 1]]);
+    expect(o.part(a)).toMatchObject({ commissionBps: 500, commissionCents: 50_00, platformDiscountCents: 0 });
+    expect(await db.platformSettings.create({ data: { id: "platform" } })).toMatchObject({ commissionBps: 500, returnWindowDays: 7 });
+  });
+
+  it("an admin's new rate is for new orders only: placed orders and past entries stay", async () => {
+    const before = await order([[a, 1]]);
+    const delivered = await order([[a, 1]]);
+    await deliver(a, delivered.part(a).id);
+    const entries = await db.vendorLedgerEntry.findMany();
+    as(admin);
+    await finance.savePlatformSettings(undefined, form({ commission: "8", returnWindowDays: "7" }));
+    await deliver(a, before.part(a).id);
+    expect(await balance(a)).toBe(-100_00); // 5% + 5%
+    expect(await db.vendorLedgerEntry.findMany({ where: { id: { in: entries.map((e) => e.id) } } })).toEqual(entries);
+    expect((await order([[a, 1]])).part(a).commissionCents).toBe(80_00);
+  });
+
+  it("platform coupon: the shop gets the discount back; a shop's own coupon is its own cost", async () => {
+    await coupon("SITE", null);
+    await coupon("ALPHA", a.id);
+    const site = await order([[a, 1], [b, 1]], { couponCode: "SITE" });
+    expect(site.part(a)).toMatchObject({ discountCents: 100_00, platformDiscountCents: 100_00, commissionCents: 45_00 });
+    expect(site.part(b)).toMatchObject({ discountCents: 50_00, platformDiscountCents: 50_00, commissionCents: 22_50 });
+    await deliver(a, site.part(a).id);
+    expect(await balance(a)).toBe(55_00); // +100 coupon − 45 commission
+    const own = await order([[a, 1]], { couponCode: "ALPHA" });
+    expect(own.part(a)).toMatchObject({ discountCents: 100_00, platformDiscountCents: 0, commissionCents: 45_00 });
+    await deliver(a, own.part(a).id);
+    expect(await balance(a)).toBe(10_00);
+    const [row] = await reports.shopReport(parsePeriod(undefined, undefined, new Date()), a.id);
+    expect(row).toMatchObject({ commissionCents: 90_00, couponCreditCents: 100_00 });
+    await allMatches();
+  });
+
+  it("cancelled orders: no commission and no coupon money", async () => {
+    await coupon("SITE", null);
+    const o = await order([[a, 1]], { couponCode: "SITE" });
+    await step(a, o.part(a).id, "CONFIRMED");
+    await step(a, o.part(a).id, "SHIPPED", { courier: "Domex", collector: "VENDOR" });
+    as(admin);
+    expect(await adminCancelOrderPart(undefined, form({ id: o.part(a).id, reason: "Customer refused" }))).toEqual({ ok: true });
+    expect(await db.vendorLedgerEntry.count()).toBe(0);
+    await allMatches();
+  });
+
+  it("refunds undo commission and coupon money in proportion, and completely in the end", async () => {
+    await coupon("SITE", null);
+    const o = await order([[a, 2]], { couponCode: "SITE" }); // items 2,000 − 200, delivery 300
+    const { id, items } = o.part(a);
+    await deliver(a, id);
+    await vendorCash(a, id, "2100");
+    expect(await balance(a)).toBe(110_00); // +200 − 90
+    await refund(id, items[0].id, 1, "900");
+    expect(await balance(a)).toBe(55_00);
+    await refund(id, items[0].id, 1, "900");
+    expect(await balance(a)).toBe(0);
+    await allMatches();
+  });
+
+  it("paid short and fully refunded: nothing is left; a later cash correction adds entries, never edits", async () => {
+    const o = await order([[a, 1]]);
+    const { id, items } = o.part(a);
+    await deliver(a, id);
+    await vendorCash(a, id, "400", "Paid short");
+    await refund(id, items[0].id, 1, "400");
+    expect(await status(o.id)).toBe("REFUNDED");
+    expect(await balance(a)).toBe(0);
+    await allMatches();
+    const entries = await db.vendorLedgerEntry.findMany({ orderBy: { id: "asc" } });
+    expect(await adminCash(id, "VENDOR", "1300", "Customer had paid in full")).toEqual({ ok: true });
+    expect(await balance(a)).toBe(-30_00); // 5% of the 600 not refunded
+    expect(await db.vendorLedgerEntry.findMany({ where: { id: { in: entries.map((e) => e.id) } }, orderBy: { id: "asc" } })).toEqual(entries);
+    await allMatches();
+  });
+});
+
 describe("who holds the cash", () => {
   it("shop collects: the platform is only owed commission, and holds nothing", async () => {
     const o = await order([[a, 1]]);

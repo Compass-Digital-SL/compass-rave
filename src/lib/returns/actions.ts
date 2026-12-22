@@ -9,8 +9,7 @@ import { recordAudit } from "@/lib/admin/audit";
 import { getCurrentUser, requireRole } from "@/lib/auth/guards";
 import { RECENT_ORDERS_COOKIE, canViewOrder, parseRecentOrders } from "@/lib/checkout/recent-orders";
 import { db } from "@/lib/db";
-import { commissionBase, commissionReversal } from "@/lib/finance/rules";
-import { getPlatformSettings, lockOrder, postLedger, syncCodPaymentStatus, type Tx } from "@/lib/finance/server";
+import { getPlatformSettings, lockOrder, postLedger, postRefundEffects, syncCodPaymentStatus, type Tx } from "@/lib/finance/server";
 import { notifyReturn } from "@/lib/notifications/notify";
 import { partTotalCents, stockToRestore } from "@/lib/orders/rules";
 import { formatLkr } from "@/lib/subscriptions/rules";
@@ -250,29 +249,9 @@ async function returnStep(actor: ReturnActor, user: { id: string; email: string 
           data: { status: "REFUNDED", refundPayer: payer, refundMethod: input.method, refundReference: input.reference, refundedBy: by, refundedAt: now },
         });
 
-        const reversed = await tx.vendorLedgerEntry.aggregate({
-          where: { vendorOrderId: part.id, type: "COMMISSION_REVERSAL" },
-          _sum: { amountCents: true },
-        });
-        // The items come first in a partial refund; anything above their value is delivery, which had no commission.
-        const itemsRefunded = [...refundedBefore, { itemsCents: request.itemsCents, approvedCents: amount }].reduce(
-          (s, r) => s + Math.min(r.itemsCents, r.approvedCents ?? 0),
-          0,
-        );
-        const link = { vendorId: part.vendorId, vendorOrderId: part.id, returnRequestId: request.id, by };
-        await postLedger(tx, {
-          ...link,
-          type: "COMMISSION_REVERSAL",
-          amountCents: commissionReversal({
-            baseCents: commissionBase(part),
-            bps: part.commissionBps ?? 0,
-            refundedItemsCents: itemsRefunded,
-            alreadyReversedCents: reversed._sum.amountCents ?? 0,
-          }),
-          key: `reversal:${request.id}`,
-        });
+        await postRefundEffects(tx, part.id, by, request.id);
         if (payer === "PLATFORM") {
-          await postLedger(tx, { ...link, type: "PLATFORM_REFUND", amountCents: -amount, key: `refund:${request.id}`, reference: input.reference });
+          await postLedger(tx, { vendorId: part.vendorId, vendorOrderId: part.id, returnRequestId: request.id, by, type: "PLATFORM_REFUND", amountCents: -amount, key: `refund:${request.id}`, reference: input.reference });
         }
         await syncCodPaymentStatus(tx, part.orderId);
         break;

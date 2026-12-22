@@ -35,6 +35,9 @@ async function Coupons() {
   return (
     <>
       <h2 className="mt-8 mb-4 font-heading text-xl font-semibold">New platform coupon</h2>
+      <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
+        acyncravers.lk pays for these discounts: each shop gets its share back in its balance when the order is delivered.
+      </p>
       <CouponForm scope="admin" />
       <h2 className="mt-12 mb-4 font-heading text-xl font-semibold">All coupons</h2>
       <CouponList coupons={coupons} scope="admin" now={new Date()} />

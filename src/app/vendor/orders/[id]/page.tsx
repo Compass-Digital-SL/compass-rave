@@ -54,6 +54,7 @@ async function VendorOrder({ params }: Pick<PageProps<"/vendor/orders/[id]">, "p
       codNote: true,
       commissionBps: true,
       commissionCents: true,
+      platformDiscountCents: true,
       returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, requestNumber: true, status: true } },
       items: {
         orderBy: { createdAt: "asc" },

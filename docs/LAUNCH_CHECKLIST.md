@@ -61,8 +61,8 @@
 - [ ] Home, `/shop`, a product page and `/events` load; no errors in Vercel logs.
 - [ ] Sign up, apply as a vendor with a real NIC photo upload, approve as admin.
 - [ ] Bank-slip subscribe → verify → shop visible; add a product with images.
-- [ ] Migration `cod_accounting` applied before the new code (back up first); Preview has its own database.
-- [ ] Commission rate and return window set at `/admin/finance`; `PLATFORM_BANK_DETAILS` set; every shop has a delivery fee at `/vendor/delivery`.
+- [ ] Migrations `cod_accounting` and `commission_default_platform_coupons` applied before the new code (back up first); Preview has its own database.
+- [ ] Shops told about the 5% commission; commission rate and return window checked at `/admin/finance`; `PLATFORM_BANK_DETAILS` set; every shop has a delivery fee at `/vendor/delivery`.
 - [ ] Guest COD order → vendor confirms + ships → tracking shows on `/orders/<no>`; notification log lines (or real SMS/email once live).
 - [ ] On Preview with `PAYHERE_SANDBOX_CHECKOUT=true`: PayHere sandbox card order and card subscription (notify reaches the domain).
 - [ ] `curl -H "Authorization: Bearer $CRON_SECRET" https://acyncravers.lk/api/cron/subscriptions` → 200.

@@ -9,8 +9,8 @@ All eight Phase 1 items are built and pass their tests. Ready for the owner's re
 
 | Check | Result |
 |---|---|
-| Unit tests (`npm test`) | 606/606 |
-| Real-database tests (`npm run test:db`) | 29/29 |
+| Unit tests (`npm test`) | 608/608 |
+| Real-database tests (`npm run test:db`) | 35/35 |
 | Browser test, full COD cycle (`npm run test:e2e`) | 1/1 |
 | Lint, typecheck, production build | pass |
 | Upgrade of a database that already holds an old paid order | pass: the order is unchanged, no ledger entries are made |
@@ -19,7 +19,7 @@ All eight Phase 1 items are built and pass their tests. Ready for the owner's re
 | # | Item | How it was tested | Result |
 |---|---|---|---|
 | 1 | Vendor-wise order records | Two-shop orders; each shop sees and changes only its part | Pass |
-| 2 | Commission | On items after coupon, not on delivery; per-shop rate; later rate change leaves placed orders alone; charged once when delivery is clicked twice | Pass |
+| 2 | Commission | 5% without any setup; on items after coupon, not on delivery; per-shop rate; later rate change leaves placed orders alone; charged once when delivery is clicked twice | Pass |
 | 3 | COD collection | Shop, shop's courier and platform as collector; short cash with a reason; corrections post only the difference; other shops refused | Pass |
 | 4 | Ledger and payouts | Shop pays commission; platform pays shop; two admins paying at once; repeated bank reference; the database refuses edits and deletes | Pass |
 | 5 | Cancellation | Customer, shop and admin; stock and coupon returned; cancel and ship at the same moment; failed delivery | Pass |
@@ -30,14 +30,16 @@ All eight Phase 1 items are built and pass their tests. Ready for the owner's re
 
 The phone layout was checked at 390 px on five screens: admin finance, admin order, customer order, delivery fees and vendor money.
 
-## Found and fixed during QA
+## Found and fixed
 - **A guest's earlier orders dropped off their list.** After a second order in the same browser, the first order's page showed "not found". Older bug (T-10): the cookie covered only `/orders`, so checkout could not read it. Now site-wide, with a new name. After release, guests with older orders look them up once with order number and phone.
+- **5% launch commission and coupon funding (owner, 2026-12-22).** Platform coupons used to come out of the shop's money. They are now paid back to the shop's balance on delivery and taken back in proportion on refunds ([plan, section 4](COD_LAUNCH_PLAN.md)).
+- **Commission stayed on some fully refunded orders** when the customer had paid short. Now all of it is given back.
 
 ## Limits
 - **Payments between shops and the platform are bank transfers outside the site.** The site records what people enter; it can't see the bank.
 - **Cash amounts are reported by the shop.** The admin list shows missing and short amounts, but can't show a shop that reports wrongly.
 - Commission is charged on delivery even when the cash is short; an admin can post an adjustment.
-- Shops pay for platform-wide coupons (they receive less). There is no automatic refund to them; an admin can post an adjustment.
+- A platform coupon has no budget cap in LKR; use its use limit and end date.
 - Rental bookings carry no commission and are not in the ledger.
 - Returns are for COD orders only.
 
@@ -48,7 +50,7 @@ The phone layout was checked at 390 px on five screens: admin finance, admin ord
 - Heavy traffic. Races were tested with two requests at once.
 
 ## Before launch
-1. Set the commission rate at `/admin/finance`. It is **0%** now. Tell shops first: the earlier product decision was "no commission".
+1. Tell shops about the 5% commission: the earlier product decision was "no commission", and there is no page yet where shops accept the terms.
 2. Set `PLATFORM_BANK_DETAILS`, so shops know where to send commission.
 3. Every shop sets its delivery fee. **A shop without one can't take orders**, and this applies to existing shops as soon as the code goes live.
 4. Confirm the 7-day return window.

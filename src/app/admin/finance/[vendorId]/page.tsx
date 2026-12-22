@@ -105,7 +105,7 @@ async function Account({ params, searchParams }: Props) {
         </ActionForm>
       </Panel>
 
-      <Panel title="Adjustment" note="Only to correct a mistake or settle something agreed outside the site, such as paying a shop back for an acyncravers.lk coupon.">
+      <Panel title="Adjustment" note="Only to correct a mistake or settle something agreed outside the site. acyncravers.lk coupons are paid back to the shop automatically.">
         <ActionForm key={rows[0]?.id} action={recordAdjustment} submit="Record adjustment" variant="outline" className="max-w-sm" confirm="Entries can't be edited or deleted later. Record it?">
           <input type="hidden" name="vendorId" value={vendor.id} />
           <input type="hidden" name="formKey" value={randomUUID()} />

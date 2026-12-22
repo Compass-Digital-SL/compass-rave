@@ -41,7 +41,7 @@ async function Finance({ searchParams }: Pick<PageProps<"/admin/finance">, "sear
   const [{ from, to }, now] = await Promise.all([searchParams, requestNow()]);
   const period = parsePeriod(from, to, now);
   const [settings, shops, check] = await Promise.all([getPlatformSettings(), shopReport(period), reconciliation(now)]);
-  const sum = (key: "dueCents" | "shopCashCents" | "platformCashCents" | "uncollectedCents" | "refundsCents" | "commissionCents") =>
+  const sum = (key: "dueCents" | "shopCashCents" | "platformCashCents" | "uncollectedCents" | "refundsCents" | "commissionCents" | "couponCreditCents") =>
     shops.reduce((s, r) => s + r[key], 0);
   const owedToShops = shops.reduce((s, r) => s + Math.max(0, r.balanceCents), 0);
   const owedByShops = shops.reduce((s, r) => s + Math.max(0, -r.balanceCents), 0);
@@ -59,6 +59,7 @@ async function Finance({ searchParams }: Pick<PageProps<"/admin/finance">, "sear
     ["Not collected / not recorded", sum("uncollectedCents")],
     ["Refunded to customers", sum("refundsCents")],
     ["Commission earned", sum("commissionCents")],
+    ["Platform coupons paid back to shops", sum("couponCreditCents")],
   ] as const;
 
   return (
@@ -160,7 +161,7 @@ async function Finance({ searchParams }: Pick<PageProps<"/admin/finance">, "sear
           <table className="w-full min-w-4xl text-left text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr>
-                {["Shop", "Orders", "Sales", "of which delivery", "Cash at shop", "Cash at platform", "Not collected", "Refunds", "Commission", "Balance now"].map((h) => (
+                {["Shop", "Orders", "Sales", "of which delivery", "Cash at shop", "Cash at platform", "Not collected", "Refunds", "Commission", "Platform coupons", "Balance now"].map((h) => (
                   <th key={h} scope="col" className="py-2 pr-4 font-medium">
                     {h}
                   </th>
@@ -176,7 +177,7 @@ async function Finance({ searchParams }: Pick<PageProps<"/admin/finance">, "sear
                     </Link>
                   </th>
                   <td className="pr-4 tabular-nums">{r.orders}</td>
-                  {[r.dueCents, r.deliveryCents, r.shopCashCents, r.platformCashCents, r.uncollectedCents, r.refundsCents, r.commissionCents].map((v, i) => (
+                  {[r.dueCents, r.deliveryCents, r.shopCashCents, r.platformCashCents, r.uncollectedCents, r.refundsCents, r.commissionCents, r.couponCreditCents].map((v, i) => (
                     <td key={i} className="pr-4 tabular-nums">
                       {formatLkr(v)}
                     </td>
@@ -200,7 +201,7 @@ async function Finance({ searchParams }: Pick<PageProps<"/admin/finance">, "sear
 
       <Panel title="Marketplace settings" note="A new commission rate applies to new orders only. Existing orders keep the rate they were placed with.">
         <ActionForm action={savePlatformSettings} submit="Save settings" success="Saved." className="max-w-sm" confirm="Change the marketplace settings for new orders?">
-          <TextField id="commission" name="commission" label="Commission on items (%)" inputMode="decimal" required defaultValue={bpsToPercent(settings.commissionBps)} hint="Never charged on delivery fees. A shop can have its own rate." />
+          <TextField id="commission" name="commission" label="Commission on items (%)" inputMode="decimal" required defaultValue={bpsToPercent(settings.commissionBps)} hint="On items after coupons, for delivered orders. Never on delivery fees. A shop can have its own rate." />
           <TextField id="returnWindowDays" name="returnWindowDays" label="Days a customer can ask for a return" type="number" min={0} max={60} required defaultValue={settings.returnWindowDays} />
         </ActionForm>
       </Panel>

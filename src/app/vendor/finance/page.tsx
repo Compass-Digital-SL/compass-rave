@@ -59,7 +59,7 @@ async function Money({ searchParams }: Pick<PageProps<"/vendor/finance">, "searc
         <div className="mt-3 space-y-2 text-sm text-muted-foreground">
           <p>
             You (or your courier) collect the cash from customers and keep it. Your commission is {rate}% of the items sold, after coupons, on delivered orders.
-            Delivery fees are yours in full.
+            Delivery fees are yours in full. If a customer uses an acyncravers.lk coupon, we pay that discount back to you here; your own coupons are paid by you.
           </p>
           {balance < 0 &&
             (bank.length > 0 ? (
@@ -107,6 +107,7 @@ async function Money({ searchParams }: Pick<PageProps<"/vendor/finance">, "searc
                 ["Cash acyncravers.lk received", formatLkr(report.platformCashCents)],
                 ["Refunded to customers", formatLkr(report.refundsCents)],
                 ["Commission", formatLkr(report.commissionCents)],
+                ["acyncravers.lk coupons paid back to you", formatLkr(report.couponCreditCents)],
               ] as const
             ).map(([label, value]) => (
               <div key={label}>

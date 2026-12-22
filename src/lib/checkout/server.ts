@@ -190,6 +190,8 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
                 subtotalCents: g.subtotalCents,
                 shippingCents: g.shippingCents,
                 discountCents: g.discountCents,
+                // An acyncravers.lk coupon is paid by the platform; a shop's own coupon by that shop.
+                platformDiscountCents: coupon && coupon.vendorId === null ? g.discountCents : 0,
                 commissionBps: rateOf(g.vendorId),
                 commissionCents: commissionOn(commissionBase(g), rateOf(g.vendorId)),
                 items: {

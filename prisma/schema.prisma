@@ -398,33 +398,35 @@ model Order {
 }
 
 model VendorOrder {
-  id                String            @id @default(cuid())
-  orderId           String
-  vendorId          String
-  status            VendorOrderStatus @default(PENDING)
-  subtotalCents     Int
-  shippingCents     Int               @default(0)
-  discountCents     Int               @default(0) // this shop part's share of the order coupon
-  courier           String?
-  trackingNumber    String?
-  shippedAt         DateTime?
-  deliveredAt       DateTime?
-  cancelledAt       DateTime?
-  cancelledBy       CancelledBy?
-  cancelReason      String?
+  id                    String            @id @default(cuid())
+  orderId               String
+  vendorId              String
+  status                VendorOrderStatus @default(PENDING)
+  subtotalCents         Int
+  shippingCents         Int               @default(0)
+  discountCents         Int               @default(0) // this shop part's share of the order coupon
+  /// The part of `discountCents` paid by the platform (acyncravers.lk coupon); 0 for a shop's own coupon. Fixed at checkout.
+  platformDiscountCents Int               @default(0)
+  courier               String?
+  trackingNumber        String?
+  shippedAt             DateTime?
+  deliveredAt           DateTime?
+  cancelledAt           DateTime?
+  cancelledBy           CancelledBy?
+  cancelReason          String?
   // Commission agreed at checkout (T-37): on items after coupon, never on delivery. Null = placed before T-37.
   // Owed only once the part is DELIVERED (see VendorLedgerEntry).
-  commissionBps     Int?
-  commissionCents   Int?
+  commissionBps         Int?
+  commissionCents       Int?
   // COD cash (T-37): who takes it (chosen when shipping) and what that party reports having received.
   // codCollectedAt null = not recorded yet; the amount can be less than expected (reported as short).
-  codCollector      CodCollector?
-  codCollectedCents Int?
-  codCollectedAt    DateTime?
-  codRecordedBy     String? // email of who recorded it
-  codNote           String?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  codCollector          CodCollector?
+  codCollectedCents     Int?
+  codCollectedAt        DateTime?
+  codRecordedBy         String? // email of who recorded it
+  codNote               String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
 
   order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
   vendor         Vendor              @relation(fields: [vendorId], references: [id])
@@ -462,7 +464,7 @@ model OrderItem {
 /// One row (`id` = "platform"): rates for new orders. Past orders keep the rate they were placed with.
 model PlatformSettings {
   id               String   @id @default("platform")
-  commissionBps    Int      @default(0)
+  commissionBps    Int      @default(500) // 5% at launch
   returnWindowDays Int      @default(7)
   updatedAt        DateTime @updatedAt
 }
@@ -470,6 +472,8 @@ model PlatformSettings {
 enum LedgerEntryType {
   COMMISSION // − commission on a delivered part
   COMMISSION_REVERSAL // + commission given back on a refund
+  COUPON_CREDIT // + discount of an acyncravers.lk coupon, paid back to the shop on delivery
+  COUPON_CREDIT_REVERSAL // − part of that credit taken back on a refund
   COD_RECEIVED // + COD cash the platform actually received for the shop
   PLATFORM_REFUND // − refund the platform paid to a customer for the shop
   PAYOUT // − paid out to the shop

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lkr, toCsv } from "./csv";
 import { parsePeriod } from "./period";
-import { codCashState, codPaymentStatus, commissionOn, commissionReversal, platformHeldCents, settlementError } from "./rules";
+import { DEFAULT_SETTINGS, codCashState, codPaymentStatus, commissionOn, platformHeldCents, refundEffects, settlementError } from "./rules";
 import { settingsSchema, settlementSchema } from "./schemas";
 
 describe("commission", () => {
@@ -12,15 +12,26 @@ describe("commission", () => {
     expect(commissionOn(-5, 1000)).toBe(0);
   });
   it("gives back exactly what was charged once everything is refunded, in any steps", () => {
-    const base = 999_97;
-    const bps = 733;
-    let refunded = 0;
-    let reversed = 0;
-    for (const step of [111_11, 333_33, 1, base - 444_45]) {
-      refunded += step;
-      reversed += commissionReversal({ baseCents: base, bps, refundedItemsCents: refunded, alreadyReversedCents: reversed });
-    }
-    expect(reversed).toBe(commissionOn(base, bps));
+    const part = { subtotalCents: 1099_97, discountCents: 100_00, platformDiscountCents: 100_00, commissionBps: 733, codCollectedCents: 1299_97 };
+    const steps = [111_11, 333_33, 1, 999_97 - 444_45];
+    const refunds = steps.map((c) => ({ itemsCents: c, approvedCents: c, grossCents: c }));
+    const totals = steps.map((_, i) => refundEffects(part, refunds.slice(0, i + 1)));
+    expect(totals.at(-1)).toEqual({ commissionCents: commissionOn(999_97, 733), couponCents: 100_00 });
+    for (let i = 1; i < totals.length; i++) expect(totals[i].commissionCents).toBeGreaterThanOrEqual(totals[i - 1].commissionCents);
+  });
+  it("is 5% by default, and a partial refund gives back its share", () => {
+    expect(DEFAULT_SETTINGS.commissionBps).toBe(500);
+    const part = { subtotalCents: 1000_00, discountCents: 0, platformDiscountCents: 0, commissionBps: 500, codCollectedCents: 1300_00 };
+    const refund = (approvedCents: number, itemsCents = 1000_00) => refundEffects(part, [{ itemsCents, approvedCents, grossCents: itemsCents }]);
+    expect(refund(250_00).commissionCents).toBe(12_50);
+    // The delivery fee on top of the items changes nothing.
+    expect(refund(1300_00).commissionCents).toBe(50_00);
+    // Paid short, and everything paid was refunded: no commission is left.
+    expect(refundEffects({ ...part, codCollectedCents: 400_00 }, [{ itemsCents: 1000_00, approvedCents: 400_00, grossCents: 1000_00 }]).commissionCents).toBe(50_00);
+  });
+  it("takes platform coupon money back per returned item even when the coupon made the items free", () => {
+    const part = { subtotalCents: 1000_00, discountCents: 1000_00, platformDiscountCents: 1000_00, commissionBps: 500, codCollectedCents: 300_00 };
+    expect(refundEffects(part, [{ itemsCents: 0, approvedCents: 0, grossCents: 500_00 }])).toEqual({ commissionCents: 0, couponCents: 500_00 });
   });
 });
 

@@ -123,12 +123,12 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
     await expect(vendor.getByRole("link", { name: PRODUCT })).toBeVisible();
   });
 
-  await test.step("admin sets the commission, vendor sets delivery fees", async () => {
+  await test.step("launch commission is 5%, vendor sets delivery fees", async () => {
     await admin.goto("/admin/finance");
     admin.on("dialog", (d) => d.accept());
     vendor.on("dialog", (d) => d.accept());
     guest.on("dialog", (d) => d.accept());
-    await admin.getByLabel("Commission on items (%)").fill("10");
+    await expect(admin.getByLabel("Commission on items (%)")).toHaveValue("5");
     await admin.getByRole("button", { name: "Save settings" }).click();
     await expect(admin.getByText("Saved.")).toBeVisible();
 
@@ -211,7 +211,7 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
     await vendor.getByRole("button", { name: "Record cash received" }).click();
     await expect(vendor.getByText("Received by the shop")).toBeVisible();
     await vendor.goto("/vendor/finance");
-    await expect(vendor.getByText("The shop owes acyncravers.lk LKR 250.00")).toBeVisible();
+    await expect(vendor.getByText("The shop owes acyncravers.lk LKR 125.00")).toBeVisible();
     await expect(vendor.getByText("Bank: E2E Bank")).toBeVisible();
   });
 
@@ -253,7 +253,7 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
 
     await admin.goto("/admin/finance");
     await expect(admin.getByText("Everything matches.")).toBeVisible();
-    await expect(admin.getByText("acyncravers.lk owes the shop LKR 250.00")).toBeVisible(); // commission given back
+    await expect(admin.getByText("acyncravers.lk owes the shop LKR 125.00")).toBeVisible(); // commission given back
   });
 
   await test.step("guest cancels a second order before it ships", async () => {

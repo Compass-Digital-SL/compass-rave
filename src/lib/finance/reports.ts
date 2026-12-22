@@ -22,6 +22,7 @@ export type ShopRow = {
   uncollectedCents: number;
   refundsCents: number;
   commissionCents: number; // charged − given back, in the period
+  couponCreditCents: number; // platform coupons paid back to the shop − taken back, in the period
   paidOutCents: number;
   paidInCents: number;
   balanceCents: number; // all time, now
@@ -64,6 +65,7 @@ export async function shopReport(period: Period, vendorId?: string): Promise<Sho
       uncollectedCents: due - total("codCollectedCents"),
       refundsCents: refunds.filter((r) => r.vendorOrder.vendorId === v.id).reduce((s, r) => s + (r.approvedCents ?? 0), 0),
       commissionCents: -posted("COMMISSION") - posted("COMMISSION_REVERSAL"),
+      couponCreditCents: posted("COUPON_CREDIT") + posted("COUPON_CREDIT_REVERSAL"),
       paidOutCents: -posted("PAYOUT"),
       paidInCents: posted("VENDOR_PAYMENT"),
       balanceCents: balances.find((b) => b.vendorId === v.id)?._sum.amountCents ?? 0,
@@ -132,7 +134,9 @@ export async function ledgerMismatches(): Promise<Mismatch[]> {
         COALESCE(SUM("amountCents") FILTER (WHERE type = 'COMMISSION'), 0) AS commission,
         COALESCE(SUM("amountCents") FILTER (WHERE type = 'COD_RECEIVED'), 0) AS cash,
         COALESCE(SUM("amountCents") FILTER (WHERE type = 'PLATFORM_REFUND'), 0) AS refunds,
-        COALESCE(SUM("amountCents") FILTER (WHERE type = 'COMMISSION_REVERSAL'), 0) AS reversals
+        COALESCE(SUM("amountCents") FILTER (WHERE type = 'COMMISSION_REVERSAL'), 0) AS reversals,
+        COALESCE(SUM("amountCents") FILTER (WHERE type = 'COUPON_CREDIT'), 0) AS coupon,
+        COALESCE(SUM("amountCents") FILTER (WHERE type = 'COUPON_CREDIT_REVERSAL'), 0) AS coupon_back
       FROM "VendorLedgerEntry" WHERE "vendorOrderId" IS NOT NULL GROUP BY 1
     ), refunded AS (
       SELECT "vendorOrderId" AS id, SUM("approvedCents") AS total,
@@ -142,6 +146,7 @@ export async function ledgerMismatches(): Promise<Mismatch[]> {
       SELECT vo.*, o."orderNumber",
         COALESCE(p.commission, 0) AS p_commission, COALESCE(p.cash, 0) AS p_cash,
         COALESCE(p.refunds, 0) AS p_refunds, COALESCE(p.reversals, 0) AS p_reversals,
+        COALESCE(p.coupon, 0) AS p_coupon, COALESCE(p.coupon_back, 0) AS p_coupon_back,
         COALESCE(r.total, 0) AS r_total, COALESCE(r.platform, 0) AS r_platform
       FROM "VendorOrder" vo JOIN "Order" o ON o.id = vo."orderId"
       LEFT JOIN posted p ON p.id = vo.id LEFT JOIN refunded r ON r.id = vo.id
@@ -154,6 +159,11 @@ export async function ledgerMismatches(): Promise<Mismatch[]> {
     UNION ALL SELECT "orderNumber", 'Platform refunds in the ledger differ from the refund records' FROM parts
       WHERE p_refunds <> -r_platform
     UNION ALL SELECT "orderNumber", 'More commission returned than charged' FROM parts WHERE p_reversals > -p_commission
+    UNION ALL SELECT "orderNumber", 'Platform coupon money in the ledger differs from the order' FROM parts
+      WHERE p_coupon <> (CASE WHEN status = 'DELIVERED' THEN "platformDiscountCents" ELSE 0 END)
+    UNION ALL SELECT "orderNumber", 'More coupon money taken back than paid' FROM parts WHERE -p_coupon_back > p_coupon
+    UNION ALL SELECT "orderNumber", 'Fully refunded, but commission or coupon money is left' FROM parts
+      WHERE r_total > 0 AND r_total >= COALESCE("codCollectedCents", 0) AND (p_commission + p_reversals <> 0 OR p_coupon + p_coupon_back <> 0)
     UNION ALL SELECT "orderNumber", 'Refunds exceed the cash received' FROM parts WHERE r_total > COALESCE("codCollectedCents", 0)
     UNION ALL SELECT o."orderNumber", 'Order total differs from its shop parts' FROM "Order" o
       JOIN "VendorOrder" vo ON vo."orderId" = o.id GROUP BY o.id
@@ -170,6 +180,7 @@ export async function orderExportRows(period: Period) {
       ...partSelect,
       commissionBps: true,
       commissionCents: true,
+      platformDiscountCents: true,
       codCollectedAt: true,
       codRecordedBy: true,
       returnRequests: { where: { status: "REFUNDED" }, select: { approvedCents: true } },
