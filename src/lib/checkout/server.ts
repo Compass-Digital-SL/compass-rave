@@ -2,6 +2,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { CartItem } from "@/lib/cart/cart";
 import { db } from "@/lib/db";
+import { commissionBase, commissionOn } from "@/lib/finance/rules";
+import { getPlatformSettings } from "@/lib/finance/server";
 import { purchasableProductWhere } from "@/lib/subscriptions/rules";
 import { claimCouponUse, loadCoupon } from "@/lib/coupons/server";
 import type { CouponRow } from "@/lib/coupons/rules";
@@ -28,7 +30,16 @@ export async function loadCartVariants(client: Client, variantIds: string[], now
           slug: true,
           priceCents: true,
           images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } },
-          vendor: { select: { id: true, shopName: true, slug: true } },
+          vendor: {
+            select: {
+              id: true,
+              shopName: true,
+              slug: true,
+              deliveryFeeCents: true,
+              freeDeliveryOverCents: true,
+              deliveryRates: { select: { district: true, feeCents: true } },
+            },
+          },
         },
       },
     },
@@ -40,9 +51,9 @@ export async function loadCartVariants(client: Client, variantIds: string[], now
 }
 
 /** Current prices/stock for a cart, split per vendor. */
-export async function quoteItems(items: CartItem[], now: Date): Promise<OrderPlan> {
+export async function quoteItems(items: CartItem[], now: Date, district: string | null = null): Promise<OrderPlan> {
   const variants = await loadCartVariants(db, items.map((i) => i.variantId), now);
-  return buildOrderPlan(items, variants);
+  return buildOrderPlan(items, variants, district);
 }
 
 export const UNKNOWN_COUPON = "That coupon code isn't valid.";
@@ -52,8 +63,9 @@ export async function quoteWithCoupon(
   items: CartItem[],
   couponCode: string | null,
   now: Date,
+  district: string | null = null,
 ): Promise<{ plan: OrderPlan; couponError?: string }> {
-  const plan = await quoteItems(items, now);
+  const plan = await quoteItems(items, now, district);
   if (!couponCode || plan.vendors.length === 0) return { plan };
   const coupon = await loadCoupon(db, couponCode);
   if (!coupon) return { plan, couponError: UNKNOWN_COUPON };
@@ -73,6 +85,9 @@ export class CouponError extends Error {}
 /** The chosen payment method can't be used for this order (nothing written); the message is for the customer. */
 export class PaymentError extends Error {}
 
+/** Prices or delivery fees changed since the customer saw the total (nothing written). */
+export class TotalChangedError extends Error {}
+
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 }
@@ -86,6 +101,8 @@ export type PlaceOrderInput = {
   couponCode?: string | null;
   /** COD (default) or PAYHERE: a card order waits for PayHere's notification to become PAID. */
   paymentMethod?: "COD" | "PAYHERE";
+  /** The total the customer agreed to; a different current total refuses the order. */
+  expectedTotalCents?: number;
 };
 
 /**
@@ -97,12 +114,12 @@ export type PlaceOrderInput = {
  * `CouponError` when the coupon can't be used (it is never silently dropped). Stock is taken for card
  * orders too: an unpaid one is released (stock + coupon use back) on failure, cancel or expiry.
  */
-export async function placeCodOrder({ items, contact, customerId, now, couponCode = null, paymentMethod = "COD" }: PlaceOrderInput) {
+export async function placeCodOrder({ items, contact, customerId, now, couponCode = null, paymentMethod = "COD", expectedTotalCents }: PlaceOrderInput) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await db.$transaction(async (tx) => {
         const variants = await loadCartVariants(tx, items.map((i) => i.variantId), now);
-        let plan = buildOrderPlan(items, variants);
+        let plan = buildOrderPlan(items, variants, contact.district);
         if (plan.problems.length > 0) throw new CheckoutError(plan.problems);
         if (plan.vendors.length === 0) throw new CheckoutError([]);
 
@@ -114,6 +131,7 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
           if (!applied.ok) throw new CouponError(applied.error);
           plan = applied.plan;
         }
+        if (expectedTotalCents !== undefined && plan.totalCents !== expectedTotalCents) throw new TotalChangedError();
         if (paymentMethod === "PAYHERE" && plan.totalCents <= 0) {
           throw new PaymentError("Nothing to pay by card for this order — choose cash on delivery.");
         }
@@ -136,6 +154,14 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
         if (coupon && !(await claimCouponUse(tx, coupon, now))) {
           throw new CouponError("This coupon has just been used up or ended.");
         }
+
+        // The commission rate is fixed on the order now; it becomes due when the shop delivers.
+        const settings = await getPlatformSettings(tx);
+        const shops = await tx.vendor.findMany({
+          where: { id: { in: plan.vendors.map((g) => g.vendorId) } },
+          select: { id: true, commissionBps: true },
+        });
+        const rateOf = (vendorId: string) => shops.find((s) => s.id === vendorId)?.commissionBps ?? settings.commissionBps;
 
         return tx.order.create({
           data: {
@@ -164,6 +190,8 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
                 subtotalCents: g.subtotalCents,
                 shippingCents: g.shippingCents,
                 discountCents: g.discountCents,
+                commissionBps: rateOf(g.vendorId),
+                commissionCents: commissionOn(commissionBase(g), rateOf(g.vendorId)),
                 items: {
                   create: g.lines.map((l) => ({
                     productId: l.productId,

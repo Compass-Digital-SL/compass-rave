@@ -8,7 +8,7 @@ import { requireRole, requireUser } from "@/lib/auth/guards";
 import type { PayhereForm } from "@/lib/checkout/payhere";
 import { db } from "@/lib/db";
 import { notifyBooking } from "@/lib/notifications/notify";
-import { getPayhereConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
+import { getCardCheckoutConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
 import { visibleRentalWhere } from "@/lib/rentals/rules";
 import { formatOrderDate } from "@/lib/orders/rules";
 import { bookingDepositForm } from "./payhere";
@@ -162,7 +162,7 @@ export async function acceptQuote(_prev: AcceptState, formData: FormData): Promi
 
   const deposit = booking.depositCents ?? 0;
   const card = deposit > 0 && parsed.data.depositMethod === "PAYHERE";
-  const config = card ? getPayhereConfig() : null;
+  const config = card ? getCardCheckoutConfig() : null;
   if (card && !config) return { error: "Card payment isn't available right now. Choose pay on delivery." };
   if (card && !user.email) return { error: "Your account needs an email address for the PayHere receipt." };
 

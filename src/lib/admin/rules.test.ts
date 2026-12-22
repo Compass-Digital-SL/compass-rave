@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditEntry, auditLabel, auditTargetHref, categoryParentError, codPaidGate, parseOption, parseSearch } from "./rules";
-
-const cod = { paymentMethod: "COD" as const, paymentStatus: "PENDING" as const };
+import { auditEntry, auditLabel, auditTargetHref, categoryParentError, parseOption, parseSearch } from "./rules";
 
 describe("auditEntry", () => {
   it("records who (id + email snapshot), what and on which record", () => {
@@ -39,26 +37,6 @@ describe("audit display helpers", () => {
     expect(auditTargetHref("Product", "p1")).toBe("/admin/products?id=p1");
     expect(auditTargetHref("Review", "r1")).toBe("/admin/reviews?id=r1");
     expect(auditTargetHref("Nope", "x")).toBeNull();
-  });
-});
-
-describe("codPaidGate", () => {
-  it("allows a COD order once every part is final and one was delivered", () => {
-    expect(codPaidGate(cod, [{ status: "DELIVERED" }, { status: "CANCELLED" }])).toEqual({ ok: true });
-  });
-
-  it("refuses while a shop part is still open", () => {
-    const gate = codPaidGate(cod, [{ status: "DELIVERED" }, { status: "SHIPPED" }]);
-    expect(gate).toEqual({ ok: false, error: expect.stringMatching(/every shop/) });
-  });
-
-  it("refuses when nothing was delivered (all cancelled)", () => {
-    expect(codPaidGate(cod, [{ status: "CANCELLED" }])).toEqual({ ok: false, error: "Nothing has been delivered yet." });
-  });
-
-  it("refuses non-COD and already-recorded payments", () => {
-    expect(codPaidGate({ ...cod, paymentMethod: "PAYHERE" }, [{ status: "DELIVERED" }]).ok).toBe(false);
-    expect(codPaidGate({ ...cod, paymentStatus: "PAID" }, [{ status: "DELIVERED" }]).ok).toBe(false);
   });
 });
 

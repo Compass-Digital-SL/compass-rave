@@ -13,6 +13,25 @@ export type PayhereConfig = {
 
 const BASE_URLS = { sandbox: "https://sandbox.payhere.lk", live: "https://www.payhere.lk" } as const;
 
+/**
+ * COD-first launch (T-37, owner 2026-12-22): live card payments stay off until PayHere confirms how a
+ * marketplace may collect and settle money for independent shops. Turning this on is a reviewed code change,
+ * never an environment setting. See docs/PAYHERE_MARKETPLACE_QUESTIONS.md.
+ */
+export const LIVE_CARD_PAYMENTS_APPROVED = false;
+
+/**
+ * PayHere settings for STARTING a card payment (orders, rental deposits, vendor plans), or `null` while cards
+ * are off. Sandbox needs `PAYHERE_SANDBOX_CHECKOUT=true` and never runs on the production site, where a test
+ * payment would mark a real order as paid. Notifications and auto-renew cancellation keep `getPayhereConfig`.
+ */
+export function getCardCheckoutConfig(): PayhereConfig | null {
+  const config = getPayhereConfig();
+  if (!config) return null;
+  if (config.mode === "live") return LIVE_CARD_PAYMENTS_APPROVED ? config : null;
+  return process.env.PAYHERE_SANDBOX_CHECKOUT === "true" && process.env.VERCEL_ENV !== "production" ? config : null;
+}
+
 /** PayHere settings from env, or `null` when the merchant ID/secret are missing. */
 export function getPayhereConfig(): PayhereConfig | null {
   const merchantId = process.env.PAYHERE_MERCHANT_ID?.trim();

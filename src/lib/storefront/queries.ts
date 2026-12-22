@@ -161,7 +161,16 @@ export const getVisibleProduct = cache(async (vendorSlug: string, productSlug: s
       slug: true,
       description: true,
       priceCents: true,
-      vendor: { select: { shopName: true, slug: true, isDemo: true } },
+      vendor: {
+        select: {
+          shopName: true,
+          slug: true,
+          isDemo: true,
+          deliveryFeeCents: true,
+          freeDeliveryOverCents: true,
+          deliveryRates: { select: { feeCents: true } },
+        },
+      },
       category: { select: { name: true, slug: true } },
       images: { orderBy: { sortOrder: "asc" }, select: { id: true, url: true, alt: true } },
       variants: {

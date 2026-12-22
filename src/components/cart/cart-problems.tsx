@@ -16,6 +16,8 @@ export function CartProblems({ problems }: { problems: CartProblem[] }) {
             <span>
               {p.kind === "unavailable"
                 ? "An item is no longer available."
+                : p.kind === "no-delivery"
+                  ? `${p.shopName} hasn't set its delivery fee yet, so it can't take orders.`
                 : p.available === 0
                   ? `${p.productName} is out of stock.`
                   : `Only ${p.available} of ${p.productName} left.`}

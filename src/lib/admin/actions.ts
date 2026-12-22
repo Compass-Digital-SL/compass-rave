@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/vendors/application";
 import { recordAudit } from "./audit";
-import { categoryParentError, codPaidGate } from "./rules";
+import { categoryParentError } from "./rules";
 import { categorySchema, hideProductSchema, hideReviewSchema, idSchema } from "./schemas";
 
 export type FormState = { error?: string; ok?: boolean } | undefined;
@@ -195,34 +195,6 @@ export async function unhideReview(_prev: FormState, formData: FormData): Promis
       });
       if (count !== 1) throw new Conflict("This review is not hidden.");
       await recordAudit(tx, admin, "review.unhide", { type: "Review", id: id.data.id });
-    }),
-  );
-}
-
-// ---------- Orders ----------
-
-/** COD money collected: Order.paymentStatus PENDING → PAID once every shop part is final. */
-export async function markOrderPaid(_prev: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireRole(["ADMIN"]);
-  const id = idSchema.safeParse({ id: formData.get("id") });
-  if (!id.success) return { error: "Unknown order." };
-
-  return guarded(() =>
-    db.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id: id.data.id },
-        select: { id: true, orderNumber: true, paymentMethod: true, paymentStatus: true, vendorOrders: { select: { status: true } } },
-      });
-      if (!order) throw new Conflict("Unknown order.");
-      const gate = codPaidGate(order, order.vendorOrders);
-      if (!gate.ok) throw new Conflict(gate.error);
-      // Conditional on the status read above so two admins can't both record it.
-      const { count } = await tx.order.updateMany({
-        where: { id: order.id, paymentStatus: "PENDING" },
-        data: { paymentStatus: "PAID" },
-      });
-      if (count !== 1) throw new Conflict("This order's payment is already recorded.");
-      await recordAudit(tx, admin, "order.markPaid", { type: "Order", id: order.id }, order.orderNumber);
     }),
   );
 }

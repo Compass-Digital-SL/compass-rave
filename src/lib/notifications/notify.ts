@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { partTotalCents } from "@/lib/orders/rules";
 import { graceEnd } from "@/lib/subscriptions/rules";
 import { sendEmail, sendSms } from "./adapters";
 import {
@@ -11,9 +12,13 @@ import {
   bookingQuotedCustomer,
   bookingRequestedVendor,
   type BookingNotice,
+  orderCancelledCustomer,
+  orderCancelledVendor,
   orderPlacedCustomer,
   orderPlacedVendor,
   orderShipped,
+  returnRequestedVendor,
+  returnUpdatedCustomer,
   subscriptionDue,
   subscriptionExpired,
   vendorApproved,
@@ -64,6 +69,7 @@ export function notifyOrderPlaced(orderId: string) {
       select: {
         orderNumber: true,
         totalCents: true,
+        shippingCents: true,
         paymentMethod: true,
         shippingPhone: true,
         guestEmail: true,
@@ -73,6 +79,7 @@ export function notifyOrderPlaced(orderId: string) {
           select: {
             id: true,
             subtotalCents: true,
+            shippingCents: true,
             discountCents: true,
             vendor: { select: { shopName: true, user: { select: contactSelect } } },
             items: { select: { productName: true, variantLabel: true, quantity: true, unitPriceCents: true } },
@@ -85,6 +92,7 @@ export function notifyOrderPlaced(orderId: string) {
       {
         orderNumber: order.orderNumber,
         totalCents: order.totalCents,
+        shippingCents: order.shippingCents,
         shops: order.vendorOrders.map((vo) => ({ shopName: vo.vendor.shopName, lines: vo.items })),
         paidByCard: order.paymentMethod === "PAYHERE",
       },
@@ -97,7 +105,7 @@ export function notifyOrderPlaced(orderId: string) {
           vendorOrderId: vo.id,
           shopName: vo.vendor.shopName,
           itemCount: vo.items.reduce((n, i) => n + i.quantity, 0),
-          subtotalCents: vo.subtotalCents - vo.discountCents, // what the shop collects (after its coupon share)
+          subtotalCents: partTotalCents(vo), // what the customer pays for this part, delivery included
           paidByCard: order.paymentMethod === "PAYHERE",
         },
         vo.vendor.user,
@@ -128,6 +136,64 @@ export function notifyOrderShipped(vendorOrderId: string) {
         { phone: vo.order.shippingPhone, email: vo.order.guestEmail ?? vo.order.customer?.email },
       ),
     ];
+  });
+}
+
+/** A shop part was cancelled: tell everyone who didn't do it. */
+export function notifyOrderCancelled(vendorOrderId: string) {
+  return safely("order-cancelled", async () => {
+    const vo = await db.vendorOrder.findUnique({
+      where: { id: vendorOrderId },
+      select: {
+        id: true,
+        cancelledBy: true,
+        cancelReason: true,
+        vendor: { select: { shopName: true, user: { select: contactSelect } } },
+        order: { select: { orderNumber: true, shippingPhone: true, guestEmail: true, customer: { select: { email: true } } } },
+      },
+    });
+    if (!vo?.cancelledBy) return [];
+    const notice = { orderNumber: vo.order.orderNumber, vendorOrderId: vo.id, shopName: vo.vendor.shopName, by: vo.cancelledBy, reason: vo.cancelReason };
+    return [
+      vo.cancelledBy === "CUSTOMER" ? null : orderCancelledCustomer(notice, { phone: vo.order.shippingPhone, email: vo.order.guestEmail ?? vo.order.customer?.email }),
+      vo.cancelledBy === "VENDOR" ? null : orderCancelledVendor(notice, vo.vendor.user),
+    ];
+  });
+}
+
+/** Return request steps: a new request → the shop; approved / rejected / refunded → the customer. */
+export function notifyReturn(requestId: string, event: "requested" | "approved" | "rejected" | "refunded") {
+  return safely(`return-${event}`, async () => {
+    const r = await db.returnRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        id: true,
+        requestNumber: true,
+        type: true,
+        requestedCents: true,
+        approvedCents: true,
+        decisionNote: true,
+        vendorOrder: {
+          select: {
+            vendor: { select: { shopName: true, user: { select: contactSelect } } },
+            order: { select: { orderNumber: true, shippingPhone: true, guestEmail: true, customer: { select: { email: true } } } },
+          },
+        },
+      },
+    });
+    if (!r) return [];
+    const { vendor, order } = r.vendorOrder;
+    const notice = {
+      id: r.id,
+      requestNumber: r.requestNumber,
+      orderNumber: order.orderNumber,
+      shopName: vendor.shopName,
+      amountCents: r.approvedCents ?? r.requestedCents,
+      note: r.decisionNote,
+      sendBack: r.type === "RETURN",
+    };
+    if (event === "requested") return [returnRequestedVendor(notice, vendor.user)];
+    return [returnUpdatedCustomer(notice, event, { phone: order.shippingPhone, email: order.guestEmail ?? order.customer?.email })];
   });
 }
 

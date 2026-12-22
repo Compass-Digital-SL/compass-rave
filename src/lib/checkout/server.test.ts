@@ -6,6 +6,8 @@ const tx = {
   productVariant: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
   order: { create: vi.fn() },
   coupon: { findUnique: vi.fn(), updateMany: vi.fn() },
+  platformSettings: { findUnique: vi.fn(async () => ({ commissionBps: 1000, returnWindowDays: 7 })) },
+  vendor: { findMany: vi.fn(async () => [{ id: "v1", commissionBps: null }, { id: "v2", commissionBps: 500 }]) },
 };
 vi.mock("@/lib/db", () => ({
   db: {
@@ -34,7 +36,7 @@ function row(id: string, vendorId: string, stock: number, priceCents: number | n
       slug: `p-${id}`,
       priceCents: 500_00,
       images: [{ url: `https://img/${id}.jpg` }],
-      vendor: { id: vendorId, shopName: `Shop ${vendorId}`, slug: `shop-${vendorId}` },
+      vendor: { id: vendorId, shopName: `Shop ${vendorId}`, slug: `shop-${vendorId}`, deliveryFeeCents: 0, freeDeliveryOverCents: null, deliveryRates: [] },
     },
   };
 }
@@ -101,6 +103,11 @@ describe("placeCodOrder", () => {
     expect(data.vendorOrders.create.map((v: { vendorId: string; subtotalCents: number }) => [v.vendorId, v.subtotalCents])).toEqual([
       ["v1", 1000_00],
       ["v2", 300_00],
+    ]);
+    // Platform rate for v1, its own rate for v2, fixed on the order.
+    expect(data.vendorOrders.create.map((v: { commissionBps: number; commissionCents: number }) => [v.commissionBps, v.commissionCents])).toEqual([
+      [1000, 100_00],
+      [500, 15_00],
     ]);
     expect(data.vendorOrders.create[0].items.create[0]).toMatchObject({
       productId: "p-a",

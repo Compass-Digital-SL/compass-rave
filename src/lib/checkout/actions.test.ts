@@ -17,7 +17,8 @@ vi.mock("./server", async () => {
   }
   class CouponError extends Error {}
   class PaymentError extends Error {}
-  return { CheckoutError, CouponError, PaymentError, placeCodOrder: vi.fn(), quoteWithCoupon: vi.fn() };
+  class TotalChangedError extends Error {}
+  return { CheckoutError, CouponError, PaymentError, TotalChangedError, placeCodOrder: vi.fn(), quoteWithCoupon: vi.fn() };
 });
 
 const { getCurrentUser } = await import("@/lib/auth/guards");
@@ -62,6 +63,7 @@ beforeEach(() => {
   vi.stubEnv("PAYHERE_MERCHANT_ID", "1211149");
   vi.stubEnv("PAYHERE_MERCHANT_SECRET", "sandbox-secret");
   vi.stubEnv("PAYHERE_MODE", "");
+  vi.stubEnv("PAYHERE_SANDBOX_CHECKOUT", "true");
   vi.stubEnv("PAYHERE_NOTIFY_URL", "https://tunnel.example/api/payhere/notify");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
   jar.get.mockReturnValue(undefined);
@@ -78,8 +80,14 @@ describe("placeOrder", () => {
       customerId: null,
       contact: { phone: "+94771234567", district: "Colombo" },
     });
-    expect(jar.set).toHaveBeenCalledWith("acr_recent_orders", "cmorder000001", expect.objectContaining({ httpOnly: true, path: "/orders" }));
+    expect(jar.set).toHaveBeenCalledWith("acr_my_orders", "cmorder000001", expect.objectContaining({ httpOnly: true, path: "/" }));
     expect(notifyOrderPlaced).toHaveBeenCalledWith("cmorder000001");
+  });
+
+  it("keeps the guest's earlier orders in the list", async () => {
+    jar.get.mockReturnValue({ value: "cmorder000000" });
+    await placeOrder(undefined, form());
+    expect(jar.set).toHaveBeenCalledWith("acr_my_orders", "cmorder000001.cmorder000000", expect.anything());
   });
 
   it("links the order to the signed-in user", async () => {
@@ -256,7 +264,7 @@ describe("quoteCart", () => {
   });
 
   it("quotes with a normalised coupon, and flags a malformed one without using it", async () => {
-    const plan = { vendors: [], problems: [], subtotalCents: 0, shippingCents: 0, discountCents: 0, totalCents: 0, itemCount: 0, coupon: null };
+    const plan = { vendors: [], problems: [], subtotalCents: 0, shippingCents: 0, shippingEstimated: false, discountCents: 0, totalCents: 0, itemCount: 0, coupon: null };
     vi.mocked(server.quoteWithCoupon).mockResolvedValue({ plan });
     const items = [{ variantId: "a", quantity: 1 }];
     await quoteCart(items, "glow10");

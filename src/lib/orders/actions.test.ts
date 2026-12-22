@@ -9,12 +9,14 @@ vi.mock("next/navigation", () => ({
 }));
 const jar = { get: vi.fn(), set: vi.fn() };
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => jar) }));
-vi.mock("@/lib/auth/guards", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/auth/guards", () => ({ requireRole: vi.fn(), getCurrentUser: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => task()) }));
-vi.mock("@/lib/notifications/notify", () => ({ notifyOrderShipped: vi.fn() }));
+vi.mock("@/lib/notifications/notify", () => ({ notifyOrderShipped: vi.fn(), notifyOrderCancelled: vi.fn() }));
+vi.mock("@/lib/finance/server", () => ({ lockOrder: vi.fn(), onPartDelivered: vi.fn(), syncCodPaymentStatus: vi.fn() }));
 
 const tx = {
-  vendorOrder: { updateMany: vi.fn() },
+  vendorOrder: { updateMany: vi.fn(), count: vi.fn() },
+  orderItem: { findMany: vi.fn() },
   productVariant: { updateMany: vi.fn() },
 };
 vi.mock("@/lib/db", () => ({
@@ -41,7 +43,9 @@ function form(fields: Record<string, string>) {
 }
 
 function existing(status: string, items: { variantId: string | null; quantity: number }[] = [{ variantId: "var1", quantity: 2 }]) {
-  vi.mocked(db.vendorOrder.findFirst).mockResolvedValue({ id: ORDER_ID, status, items } as never);
+  vi.mocked(db.vendorOrder.findFirst).mockResolvedValue({ id: ORDER_ID, status, orderId: "o1", codCollector: null, order: { paymentMethod: "COD" } } as never);
+  tx.orderItem.findMany.mockResolvedValue(items);
+  tx.vendorOrder.count.mockResolvedValue(1);
 }
 
 async function redirectsTo(promise: Promise<unknown>) {
@@ -90,10 +94,10 @@ describe("updateVendorOrder", () => {
 
   it("rejects invalid status jumps", async () => {
     existing("PENDING");
-    const shipped = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: "Domex" }));
+    const shipped = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", collector: "VENDOR", courier: "Domex" }));
     expect(shipped?.error).toMatch(/can't be shipped/);
-    existing("SHIPPED");
-    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED" })))?.error).toMatch(/can't be cancelled/);
+    existing("DELIVERED");
+    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED", reason: "Too late" })))?.error).toMatch(/can't be cancelled/);
     existing("DELIVERED");
     expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "DELIVERED" })))?.error).toBeDefined();
     expect(db.$transaction).not.toHaveBeenCalled();
@@ -107,8 +111,8 @@ describe("updateVendorOrder", () => {
 
   it("ships with courier + tracking number and requires a courier", async () => {
     existing("CONFIRMED");
-    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: "  " })))?.error).toMatch(/courier/i);
-    const result = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: " Domex ", trackingNumber: "DX123" }));
+    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", collector: "VENDOR", courier: "  " })))?.error).toMatch(/courier/i);
+    const result = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", collector: "VENDOR", courier: " Domex ", trackingNumber: "DX123" }));
     expect(result).toEqual({ ok: true });
     expect(tx.vendorOrder.updateMany).toHaveBeenCalledWith({
       where: { id: ORDER_ID, status: "CONFIRMED" },
@@ -117,10 +121,18 @@ describe("updateVendorOrder", () => {
     expect(notifyOrderShipped).toHaveBeenCalledWith(ORDER_ID);
   });
 
+  it("needs to know who collects the cash before a COD parcel ships", async () => {
+    existing("CONFIRMED");
+    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: "Domex" })))?.error).toMatch(/who collects/i);
+    // A shop can never say that the platform has the money.
+    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: "Domex", collector: "PLATFORM" })))?.error).toMatch(/who collects/i);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it("notifies only when the shipment actually committed", async () => {
     existing("CONFIRMED");
     vi.mocked(tx.vendorOrder.updateMany).mockResolvedValueOnce({ count: 0 } as never);
-    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", courier: "Domex" })))?.error).toMatch(/updated elsewhere/);
+    expect((await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "SHIPPED", collector: "VENDOR", courier: "Domex" })))?.error).toMatch(/updated elsewhere/);
     existing("PENDING");
     await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CONFIRMED" }));
     expect(notifyOrderShipped).not.toHaveBeenCalled();
@@ -132,7 +144,7 @@ describe("updateVendorOrder", () => {
       { variantId: null, quantity: 1 },
       { variantId: "var1", quantity: 1 },
     ]);
-    expect(await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED" }))).toEqual({ ok: true });
+    expect(await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED", reason: "Out of stock" }))).toEqual({ ok: true });
     expect(tx.productVariant.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.productVariant.updateMany).toHaveBeenCalledWith({ where: { id: "var1" }, data: { stock: { increment: 3 } } });
   });
@@ -140,7 +152,7 @@ describe("updateVendorOrder", () => {
   it("does nothing (and restores no stock) when the order changed meanwhile", async () => {
     existing("PENDING");
     vi.mocked(tx.vendorOrder.updateMany).mockResolvedValue({ count: 0 } as never);
-    const result = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED" }));
+    const result = await updateVendorOrder(undefined, form({ id: ORDER_ID, to: "CANCELLED", reason: "Out of stock" }));
     expect(result?.error).toMatch(/just updated/);
     expect(tx.productVariant.updateMany).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
@@ -157,9 +169,9 @@ describe("trackOrder", () => {
     expect(url).toBe("/orders/ACR-261126-7K3QXM");
     expect(db.order.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { orderNumber: "ACR-261126-7K3QXM" } }));
     expect(jar.set).toHaveBeenCalledWith(
-      "acr_recent_orders",
+      "acr_my_orders",
       `${order.id}.cmold000000000000001`,
-      expect.objectContaining({ httpOnly: true, path: "/orders" }),
+      expect.objectContaining({ httpOnly: true, path: "/" }),
     );
   });
 

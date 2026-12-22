@@ -2,15 +2,18 @@
  * Orders placed (or looked up by number + phone) from this browser, kept in an httpOnly cookie so
  * guests can open their order page. Holds order ids (unguessable cuids), newest first.
  */
-export const RECENT_ORDERS_COOKIE = "acr_recent_orders";
+export const RECENT_ORDERS_COOKIE = "acr_my_orders";
 const MAX_RECENT = 10;
 
-/** Scoped to /orders (confirmation + tracking pages); 30 days. */
+/**
+ * Site-wide, because checkout adds to the list too: scoped to /orders (as `acr_recent_orders` was) it never saw
+ * the earlier orders and replaced them. The new name keeps an old, narrower cookie from hiding this one. 30 days.
+ */
 export const RECENT_ORDERS_COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: "lax",
   secure: process.env.NODE_ENV === "production",
-  path: "/orders",
+  path: "/",
   maxAge: 60 * 60 * 24 * 30,
 } as const;
 

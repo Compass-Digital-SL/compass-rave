@@ -29,6 +29,10 @@
 | T-20 | Rental listings | T-08 | M | ◐ |
 | T-21 | Rental booking requests + deposit | T-20, T-11, T-13 | M | ◐ uncommitted (PayHere sandbox unverified) |
 | T-22 | Event listings (admin) | T-14 | S | ◐ |
+| T-37 | COD-first launch: delivery fees, commission, cash records, ledger, cancellations, returns, reports; card payments locked | T-12, T-14, T-18 | L | ☑ on branch, awaiting review |
+| T-38 | PayHere marketplace payments | T-37, PayHere's written answers, owner | L | ⛔ |
+
+T-23–T-36 are reserved: they are the QA fix tasks on branch `docs/qa-fix-plan`.
 
 Order: Phase 1 = T-01 → T-15 (T-04 can run any time after T-01; T-07 needs a PayHere sandbox account). Phase 2 = T-16–T-19 (independent of each other). Phase 3 = T-20 → T-21; T-22 independent.
 Status: ☐ todo · ◐ in progress / partial · ⛔ blocked · ☑ completed (verified) · ✖ dropped — add "uncommitted" or the commit hash in Notes
@@ -190,6 +194,16 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
   - Unit tests for rules (time parsing, upcoming split, ticket URL, lineup), schemas and actions (role, audit, poster check, unknown id); lint, typecheck, tests, build; browser check of admin CRUD + public pages incl. 375px.
 - **Verification:** `npm test`, lint, typecheck, build; dev browser run with temporary fixtures (deleted after).
 - **Status:** ◐ 2026-11-28 — all criteria met and verified except a real poster upload (no Cloudinary keys, same as T-04/T-08/T-20; poster display tested with a Cloudinary demo URL). `Event` + `EventStatus`, migration `events`; `src/lib/events/` (rules, schemas, actions), `listEvents`/`getVisibleEvent` in `@/lib/storefront/queries`; `/admin/events` (+ `new`, `[id]`), `/events`, `/events/[slug]`; nav + admin nav links; `events` upload folder; audit actions. Tests 457/457, lint, typecheck, build ✓; browser ✓. Uncommitted.
+
+### T-37 — COD-first launch
+- **Scope:** in — the eight Phase 1 items and the live card lock; steps, rules and dependencies in [COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md). out — card payouts to shops, automatic bank transfers, commission on rentals.
+- **Completion criteria:** it is recorded per shop part who collects the cash and what is owed; the platform is never credited with COD money until an admin records receiving it; the ledger can't be edited; live card checkout can't be switched on by environment settings.
+- **Verification:** `npm test`, `npm run test:db`, `npm run test:e2e`, lint, typecheck, build.
+- **Status:** ☑ 2026-12-22 — all pass ([COD_LAUNCH_QA_REPORT.md](COD_LAUNCH_QA_REPORT.md)). Not merged or deployed.
+
+### T-38 — PayHere marketplace payments
+- **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).
+- **Status:** ⛔ waiting for PayHere's written answers.
 
 > T-16–T-22 get full completion criteria at the start of their own conversation.
 

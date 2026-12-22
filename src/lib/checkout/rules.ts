@@ -1,5 +1,6 @@
 import { effectivePriceCents, variantLabel } from "@/lib/storefront/catalog";
 import type { CartItem } from "@/lib/cart/cart";
+import { quoteDelivery, type DeliverySettings } from "@/lib/delivery/rules";
 import { allocateDiscount, couponUnusableReason, couponValueLabel, type CouponRow } from "@/lib/coupons/rules";
 
 /** A variant as read from the DB for pricing (only publicly visible products are loaded). */
@@ -15,7 +16,7 @@ export type PricedVariant = {
     slug: string;
     priceCents: number;
     imageUrl: string | null;
-    vendor: { id: string; shopName: string; slug: string };
+    vendor: { id: string; shopName: string; slug: string } & DeliverySettings;
   };
 };
 
@@ -39,19 +40,24 @@ export type VendorGroup = {
   lines: OrderLine[];
   subtotalCents: number;
   shippingCents: number;
+  /** The fee depends on the district, which isn't chosen yet. */
+  shippingEstimated: boolean;
   /** This shop part's share of the order coupon (0 without one). */
   discountCents: number;
 };
 
 export type CartProblem =
   | { variantId: string; kind: "unavailable" }
-  | { variantId: string; kind: "insufficient"; available: number; productName: string };
+  | { variantId: string; kind: "insufficient"; available: number; productName: string }
+  /** The shop hasn't set its delivery fee, so it can't take orders yet. */
+  | { variantId: string; kind: "no-delivery"; shopName: string };
 
 export type OrderPlan = {
   vendors: VendorGroup[];
   problems: CartProblem[];
   subtotalCents: number;
   shippingCents: number;
+  shippingEstimated: boolean;
   discountCents: number;
   /** subtotal + shipping − discount */
   totalCents: number;
@@ -60,17 +66,16 @@ export type OrderPlan = {
   coupon: { code: string; label: string } | null;
 };
 
-/** Shipping per vendor order. Vendors ship themselves; fees are not modelled yet (0). */
-export const VENDOR_SHIPPING_CENTS = 0;
-
 /**
  * Price a cart against current DB data and split it into one group per vendor.
  * Missing variants (hidden, archived, deleted) and quantities above stock become `problems`;
- * those lines are left out of the totals. All money is integer LKR cents.
+ * those lines are left out of the totals. All money is integer LKR cents. Each shop's delivery fee is for
+ * `district`; without one it is the shop's standard fee, flagged as an estimate when other districts differ.
  */
-export function buildOrderPlan(items: CartItem[], variants: PricedVariant[]): OrderPlan {
+export function buildOrderPlan(items: CartItem[], variants: PricedVariant[], district: string | null = null): OrderPlan {
   const byId = new Map(variants.map((v) => [v.id, v]));
   const groups = new Map<string, VendorGroup>();
+  const settings = new Map<string, DeliverySettings>();
   const problems: CartProblem[] = [];
 
   for (const item of items) {
@@ -83,12 +88,17 @@ export function buildOrderPlan(items: CartItem[], variants: PricedVariant[]): Or
       problems.push({ variantId: v.id, kind: "insufficient", available: Math.max(0, v.stock), productName: v.product.name });
       continue;
     }
+    if (v.product.vendor.deliveryFeeCents === null) {
+      problems.push({ variantId: v.id, kind: "no-delivery", shopName: v.product.vendor.shopName });
+      continue;
+    }
+    settings.set(v.product.vendor.id, v.product.vendor);
     const unit = effectivePriceCents(v.product.priceCents, v);
     const label = v.size || v.colour ? variantLabel(v) : null;
     const vendor = v.product.vendor;
     let group = groups.get(vendor.id);
     if (!group) {
-      group = { vendorId: vendor.id, shopName: vendor.shopName, shopSlug: vendor.slug, lines: [], subtotalCents: 0, shippingCents: VENDOR_SHIPPING_CENTS, discountCents: 0 };
+      group = { vendorId: vendor.id, shopName: vendor.shopName, shopSlug: vendor.slug, lines: [], subtotalCents: 0, shippingCents: 0, shippingEstimated: false, discountCents: 0 };
       groups.set(vendor.id, group);
     }
     group.lines.push({
@@ -107,10 +117,25 @@ export function buildOrderPlan(items: CartItem[], variants: PricedVariant[]): Or
   }
 
   const vendors = [...groups.values()];
+  for (const g of vendors) {
+    const fee = quoteDelivery(settings.get(g.vendorId)!, g.subtotalCents, district)!;
+    g.shippingCents = fee.cents;
+    g.shippingEstimated = fee.estimated;
+  }
   const subtotalCents = vendors.reduce((s, g) => s + g.subtotalCents, 0);
   const shippingCents = vendors.reduce((s, g) => s + g.shippingCents, 0);
   const itemCount = vendors.reduce((s, g) => s + g.lines.reduce((n, l) => n + l.quantity, 0), 0);
-  return { vendors, problems, subtotalCents, shippingCents, discountCents: 0, totalCents: subtotalCents + shippingCents, itemCount, coupon: null };
+  return {
+    vendors,
+    problems,
+    subtotalCents,
+    shippingCents,
+    shippingEstimated: vendors.some((g) => g.shippingEstimated),
+    discountCents: 0,
+    totalCents: subtotalCents + shippingCents,
+    itemCount,
+    coupon: null,
+  };
 }
 
 export type CouponResult = { ok: true; plan: OrderPlan } | { ok: false; error: string };
@@ -146,6 +171,7 @@ export function problemMessage(problems: CartProblem[]): string | null {
   const p = problems[0];
   const more = problems.length > 1 ? ` (and ${problems.length - 1} more item${problems.length > 2 ? "s" : ""})` : "";
   if (p.kind === "unavailable") return `An item in your cart is no longer available${more}. Review your cart.`;
+  if (p.kind === "no-delivery") return `${p.shopName} hasn't set its delivery fee yet, so it can't take orders${more}. Review your cart.`;
   if (p.available === 0) return `${p.productName} is out of stock${more}. Review your cart.`;
   return `Only ${p.available} of ${p.productName} left${more}. Review your cart.`;
 }

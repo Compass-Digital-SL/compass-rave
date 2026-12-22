@@ -5,7 +5,7 @@ import { recordAudit } from "@/lib/admin/audit";
 import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { cancelPayhereSubscription } from "@/lib/payhere/api";
-import { getPayhereConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
+import { getCardCheckoutConfig, getPayhereConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
 import { checkoutHash, formatAmount } from "@/lib/payhere/hash";
 import { isAutoRenewing, payhereGate, payhereOrderId } from "./payhere";
 import { LIVE_STATUSES, paidPeriod, slipGate } from "./rules";
@@ -237,7 +237,7 @@ function splitName(name: string | null, fallback: string): { first: string; last
  */
 export async function startPayhereCheckout(formData: FormData): Promise<PayhereCheckout> {
   const user = await requireRole(["VENDOR"], "/vendor/subscription");
-  const config = getPayhereConfig();
+  const config = getCardCheckoutConfig();
   if (!config) return { error: "Card payments are not available yet. Pay by bank transfer below." };
 
   const parsed = payhereCheckoutSchema.safeParse({

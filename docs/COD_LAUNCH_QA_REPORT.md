@@ -1,0 +1,56 @@
+# COD-first launch — QA report (T-37)
+
+> 2026-12-22 · branch `claude/sweet-pascal-y0fc38` · local databases only (`acyncravers`, `acyncravers_test`, `acyncravers_e2e`).
+> No real payment, SMS or email was sent. Production was not opened or changed. Nothing was merged or deployed.
+> Plan and rules: [COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md).
+
+## Result
+All eight Phase 1 items are built and pass their tests. Ready for the owner's review; the open points below come before launch.
+
+| Check | Result |
+|---|---|
+| Unit tests (`npm test`) | 606/606 |
+| Real-database tests (`npm run test:db`) | 29/29 |
+| Browser test, full COD cycle (`npm run test:e2e`) | 1/1 |
+| Lint, typecheck, production build | pass |
+| Upgrade of a database that already holds an old paid order | pass: the order is unchanged, no ledger entries are made |
+
+## Phase 1 items
+| # | Item | How it was tested | Result |
+|---|---|---|---|
+| 1 | Vendor-wise order records | Two-shop orders; each shop sees and changes only its part | Pass |
+| 2 | Commission | On items after coupon, not on delivery; per-shop rate; later rate change leaves placed orders alone; charged once when delivery is clicked twice | Pass |
+| 3 | COD collection | Shop, shop's courier and platform as collector; short cash with a reason; corrections post only the difference; other shops refused | Pass |
+| 4 | Ledger and payouts | Shop pays commission; platform pays shop; two admins paying at once; repeated bank reference; the database refuses edits and deletes | Pass |
+| 5 | Cancellation | Customer, shop and admin; stock and coupon returned; cancel and ship at the same moment; failed delivery | Pass |
+| 6 | Returns and refunds | Full and partial; double request; double refund; no refund above the cash recorded; rejection reviewed by an admin; window closed | Pass |
+| 7 | Delivery fees | By district and free-delivery threshold; shown on product page, cart and checkout; order refused if the total changed | Pass |
+| 8 | Reconciliation and reports | Totals per shop, list of orders to chase, mismatch alert, CSV download | Pass |
+| — | Live card lock | Live keys never offer card checkout for orders, rental deposits or vendor plans; sandbox needs its own switch and never works on Production | Pass |
+
+The phone layout was checked at 390 px on five screens: admin finance, admin order, customer order, delivery fees and vendor money.
+
+## Found and fixed during QA
+- **A guest's earlier orders dropped off their list.** After a second order in the same browser, the first order's page showed "not found". Older bug (T-10): the cookie covered only `/orders`, so checkout could not read it. Now site-wide, with a new name. After release, guests with older orders look them up once with order number and phone.
+
+## Limits
+- **Payments between shops and the platform are bank transfers outside the site.** The site records what people enter; it can't see the bank.
+- **Cash amounts are reported by the shop.** The admin list shows missing and short amounts, but can't show a shop that reports wrongly.
+- Commission is charged on delivery even when the cash is short; an admin can post an adjustment.
+- Shops pay for platform-wide coupons (they receive less). There is no automatic refund to them; an admin can post an adjustment.
+- Rental bookings carry no commission and are not in the ledger.
+- Returns are for COD orders only.
+
+## Not tested
+- PayHere, even sandbox: no keys here. The webhook's signature check is covered by unit tests.
+- Real SMS, email and Cloudinary uploads (test mode or mocked).
+- Neon and Vercel: the migration ran on local PostgreSQL 16 only.
+- Heavy traffic. Races were tested with two requests at once.
+
+## Before launch
+1. Set the commission rate at `/admin/finance`. It is **0%** now. Tell shops first: the earlier product decision was "no commission".
+2. Set `PLATFORM_BANK_DETAILS`, so shops know where to send commission.
+3. Every shop sets its delivery fee. **A shop without one can't take orders**, and this applies to existing shops as soon as the code goes live.
+4. Confirm the 7-day return window.
+5. Back up the Production database and run the migration **before** the new code goes live.
+6. Give Preview its own database first. The 2026-12-01 audit found that Preview and Production share one (DEF-001), so testing there would change Production records.

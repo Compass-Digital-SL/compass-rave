@@ -22,14 +22,18 @@ export default function VendorPage() {
 
 async function Overview() {
   const user = await requireRole(["VENDOR"], "/vendor");
-  const vendor = await db.vendor.findUnique({ where: { userId: user.id }, select: { id: true, shopName: true } });
+  const vendor = await db.vendor.findUnique({ where: { userId: user.id }, select: { id: true, shopName: true, deliveryFeeCents: true } });
   if (!vendor) return <p className="mt-4 text-muted-foreground">Signed in as {user.email}. No shop found.</p>;
   const now = new Date();
-  const [live, allowance, pendingOrders, newBookings] = await Promise.all([
+  const [live, allowance, pendingOrders, newBookings, openReturns, cashToRecord] = await Promise.all([
     getLiveSubscription(vendor.id, now),
     getProductAllowance(vendor.id, now),
     db.vendorOrder.count({ where: { vendorId: vendor.id, status: "PENDING", ...vendorVisibleOrderWhere() } }),
     db.rentalBooking.count({ where: { vendorId: vendor.id, status: "REQUESTED" } }),
+    db.returnRequest.count({ where: { vendorOrder: { vendorId: vendor.id }, status: { in: ["REQUESTED", "APPROVED", "RECEIVED"] } } }),
+    db.vendorOrder.count({
+      where: { vendorId: vendor.id, status: "DELIVERED", codCollectedAt: null, order: { paymentMethod: "COD", paymentStatus: "PENDING" } },
+    }),
   ]);
 
   return (
@@ -37,6 +41,15 @@ async function Overview() {
       <p className="mt-4 text-muted-foreground">
         {vendor.shopName} · signed in as {user.email}
       </p>
+      {vendor.deliveryFeeCents === null && (
+        <p className="mt-6 rounded-xl border border-neon-pink p-4 text-sm">
+          Customers can&apos;t order from your shop until you{" "}
+          <Link href="/vendor/delivery" className="text-neon-cyan hover:underline">
+            set your delivery fee
+          </Link>
+          .
+        </p>
+      )}
       <section className="mt-8 rounded-xl border border-border bg-card p-6" role="status">
         <h2 className="font-heading text-lg font-semibold">
           {live?.currentPeriodEnd
@@ -61,6 +74,15 @@ async function Overview() {
           </Link>
           <Link href="/vendor/orders" className="text-neon-cyan hover:underline">
             {pendingOrders > 0 ? `Orders (${pendingOrders} to confirm) →` : "Orders →"}
+          </Link>
+          <Link href="/vendor/finance" className="text-neon-cyan hover:underline">
+            {cashToRecord > 0 ? `Money (${cashToRecord} to record) →` : "Money →"}
+          </Link>
+          <Link href="/vendor/returns" className="text-neon-cyan hover:underline">
+            {openReturns > 0 ? `Returns (${openReturns} open) →` : "Returns →"}
+          </Link>
+          <Link href="/vendor/delivery" className="text-neon-cyan hover:underline">
+            Delivery fees →
           </Link>
           <Link href="/vendor/coupons" className="text-neon-cyan hover:underline">
             Coupons →

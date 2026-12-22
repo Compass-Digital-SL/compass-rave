@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.stubEnv("PAYHERE_MERCHANT_ID", "1211149");
   vi.stubEnv("PAYHERE_MERCHANT_SECRET", SECRET);
   vi.stubEnv("PAYHERE_MODE", "");
+  vi.stubEnv("PAYHERE_SANDBOX_CHECKOUT", "true");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://acyncravers.lk");
   vi.stubEnv("PAYHERE_NOTIFY_URL", "");
   vi.mocked(requireRole).mockResolvedValue(vendorUser);
@@ -94,12 +95,16 @@ describe("startPayhereCheckout", () => {
     expect(JSON.stringify(result)).not.toContain(SECRET);
   });
 
-  it("uses the live URL only in live mode, and the notify override", async () => {
+  it("refuses live card payments during the COD-first launch", async () => {
     vi.stubEnv("PAYHERE_MODE", "live");
+    expect(await actions.startPayhereCheckout(form())).toMatchObject({ error: expect.stringMatching(/not available/) });
+    expect(db.subscription.create).not.toHaveBeenCalled();
+  });
+
+  it("uses the notify override", async () => {
     vi.stubEnv("PAYHERE_NOTIFY_URL", "https://tunnel.example/api/payhere/notify");
     const result = await actions.startPayhereCheckout(form());
     if (!result.ok) throw new Error(result.error);
-    expect(result.action).toBe("https://www.payhere.lk/pay/checkout");
     expect(result.fields.notify_url).toBe("https://tunnel.example/api/payhere/notify");
   });
 

@@ -4,7 +4,8 @@ import { mockCloudinary, pngFile } from "./cloudinary-mock";
 import { ADMIN, SERVER_LOG } from "./e2e-env.mjs";
 
 /**
- * Phase 1 happy path (T-15): apply → approve → bank-slip subscribe → add product → guest COD order → ship.
+ * COD launch path (T-15, T-37): apply → approve → bank-slip subscribe → delivery fees → add product → guest COD
+ * order → ship → deliver → cash recorded → commission → return and refund → reconciliation; plus a cancellation.
  * Cloudinary is mocked in the browser (cloudinary-mock.ts); SMS/email run in test mode and are read from
  * the server log. Runs against a fresh database (e2e/start-server.mjs).
  */
@@ -122,19 +123,55 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
     await expect(vendor.getByRole("link", { name: PRODUCT })).toBeVisible();
   });
 
+  await test.step("admin sets the commission, vendor sets delivery fees", async () => {
+    await admin.goto("/admin/finance");
+    admin.on("dialog", (d) => d.accept());
+    vendor.on("dialog", (d) => d.accept());
+    guest.on("dialog", (d) => d.accept());
+    await admin.getByLabel("Commission on items (%)").fill("10");
+    await admin.getByRole("button", { name: "Save settings" }).click();
+    await expect(admin.getByText("Saved.")).toBeVisible();
+
+    await guest.goto(`/shop?q=${encodeURIComponent(PRODUCT)}`);
+    await guest.getByRole("link", { name: new RegExp(PRODUCT) }).first().click();
+    await expect(guest.getByText("This shop hasn't set its delivery fee yet")).toBeVisible();
+
+    await vendor.goto("/vendor");
+    await vendor.getByRole("link", { name: "set your delivery fee" }).click();
+    await vendor.getByLabel("Standard fee (LKR)").fill("350");
+    await vendor.getByLabel("Free delivery from (LKR, optional)").fill("oops");
+    await vendor.getByText("Different fee for some districts").click();
+    await vendor.getByLabel("Jaffna").fill("600");
+    await vendor.getByRole("button", { name: "Save delivery fees" }).click();
+    await expect(vendor.getByText("Free delivery threshold must be an amount in LKR")).toBeVisible();
+    await expect(vendor.getByLabel("Jaffna")).toHaveValue("600"); // a refused form keeps what was typed
+    await vendor.getByLabel("Free delivery from (LKR, optional)").fill("10000");
+    await vendor.getByRole("button", { name: "Save delivery fees" }).click();
+    await expect(vendor.getByText("Saved.")).toBeVisible();
+  });
+
   await test.step("guest finds the product and places a COD order", async () => {
     await guest.goto(`/shop?q=${encodeURIComponent(PRODUCT)}`);
     await guest.getByRole("link", { name: new RegExp(PRODUCT) }).first().click();
     await expect(guest.getByRole("heading", { name: PRODUCT })).toBeVisible();
+    await expect(guest.getByText(/Delivery LKR 350\.00 – LKR 600\.00, by district/)).toBeVisible();
     await guest.getByRole("button", { name: "Add to cart" }).click();
     await expect(guest.getByText("Added to cart")).toBeVisible();
 
+    await guest.goto("/cart");
+    await expect(guest.getByText("Standard delivery fee. Choose your district for the exact one.")).toBeVisible();
+    await guest.getByLabel("Deliver to").selectOption("Jaffna");
+    await expect(guest.getByText("LKR 3,100.00")).toBeVisible();
+
     await guest.goto("/checkout");
+    await expect(guest.getByLabel("District")).toHaveValue("Jaffna");
     await guest.getByLabel("Full name").fill(GUEST.name);
     await guest.getByLabel("Mobile number").fill(GUEST.phone);
     await guest.getByLabel("Address", { exact: true }).fill("1 Galle Road");
     await guest.getByLabel("City").fill("Colombo");
     await guest.getByLabel("District").selectOption("Colombo");
+    await expect(guest.getByText("LKR 2,850.00")).toBeVisible();
+    await expect(guest.getByRole("radio", { name: /card/i })).toHaveCount(0); // card payments are off
     await expect(guest.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
     await guest.getByRole("button", { name: "Place order" }).click();
     await expect(guest).toHaveURL(/\/orders\/[^/?]+\?placed=1$/);
@@ -151,6 +188,7 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
     await vendor.getByRole("button", { name: "Confirm order" }).click();
     await vendor.getByLabel("Courier").fill(COURIER);
     await vendor.getByLabel("Tracking number (optional)").fill(TRACKING);
+    await vendor.getByLabel("Who collects the cash?").selectOption("VENDOR");
     await vendor.getByRole("button", { name: "Mark shipped" }).click();
     await expect(vendor.getByRole("button", { name: "Mark delivered" })).toBeVisible();
     await expectSms("+94779876543", `shipped your order ${orderNumber} via ${COURIER}, tracking ${TRACKING}`);
@@ -160,5 +198,97 @@ test("Phase 1: vendor onboarding to a shipped guest COD order", async ({ browser
     await guest.goto(`/orders/${encodeURIComponent(orderNumber)}`);
     await expect(guest.getByText(TRACKING)).toBeVisible();
     await expect(guest.getByText(COURIER).first()).toBeVisible();
+  });
+
+  await test.step("vendor delivers and records the cash; commission is due", async () => {
+    await vendor.getByRole("button", { name: "Mark delivered" }).click();
+    await expect(vendor.getByText("Delivered — cash not yet recorded by the shop")).toBeVisible();
+    await vendor.getByLabel("Cash received (LKR)").fill("2000");
+    await vendor.getByRole("button", { name: "Record cash received" }).click();
+    await expect(vendor.getByText("Less than the order total")).toBeVisible();
+    await expect(vendor.getByLabel("Cash received (LKR)")).toHaveValue("2000");
+    await vendor.getByLabel("Cash received (LKR)").fill("2850");
+    await vendor.getByRole("button", { name: "Record cash received" }).click();
+    await expect(vendor.getByText("Received by the shop")).toBeVisible();
+    await vendor.goto("/vendor/finance");
+    await expect(vendor.getByText("The shop owes acyncravers.lk LKR 250.00")).toBeVisible();
+    await expect(vendor.getByText("Bank: E2E Bank")).toBeVisible();
+  });
+
+  await test.step("admin sees matching books and records the shop's payment", async () => {
+    await admin.goto("/admin/finance");
+    await expect(admin.getByText("Everything matches.")).toBeVisible();
+    const csv = await admin.request.get("/admin/finance/export?report=orders");
+    expect(csv.headers()["content-type"]).toContain("text/csv");
+    expect(await csv.text()).toContain(orderNumber);
+    expect((await guest.request.get("/admin/finance/export?report=orders")).url()).toContain("/sign-in");
+    await admin.getByRole("link", { name: SHOP }).click();
+    await admin.getByLabel("Bank reference").fill("E2E-REF-1");
+    await admin.getByRole("button", { name: "Record payment" }).click();
+    await expect(admin.getByText("Settled — nothing owed either way")).toBeVisible();
+  });
+
+  await test.step("guest asks for a refund, vendor approves, receives and refunds", async () => {
+    await guest.reload();
+    await guest.getByRole("link", { name: /Return items or ask for a refund/ }).click();
+    await guest.getByLabel(new RegExp(PRODUCT)).selectOption("1");
+    await guest.getByLabel("Why?").selectOption("DAMAGED");
+    await guest.getByLabel("What happened?").fill("It does not glow at all.");
+    await guest.getByRole("button", { name: "Send request" }).click();
+    await expect(guest.getByText("You have already asked about every item")).toBeVisible();
+    await expectSms("+94771234567", `for order ${orderNumber}, LKR 2,850.00`);
+
+    await vendor.goto("/vendor/returns");
+    await vendor.getByRole("link", { name: /RET-/ }).click();
+    await vendor.getByRole("button", { name: "Approve" }).click();
+    await vendor.getByLabel(/Put the items back into stock/).check();
+    await vendor.getByRole("button", { name: "Items received" }).click();
+    await vendor.getByLabel("How was it paid?").selectOption("CASH");
+    await vendor.getByLabel(/Transfer reference/).fill("Given to customer");
+    await vendor.getByRole("button", { name: "Record refund as paid" }).click();
+    await expect(vendor.getByText("Refunded", { exact: true })).toBeVisible();
+    await expectSms("+94779876543", `for order ${orderNumber} is marked as paid`);
+    await guest.goto(`/orders/${encodeURIComponent(orderNumber)}`);
+    await expect(guest.getByText("Cash on delivery · refunded")).toBeVisible();
+
+    await admin.goto("/admin/finance");
+    await expect(admin.getByText("Everything matches.")).toBeVisible();
+    await expect(admin.getByText("acyncravers.lk owes the shop LKR 250.00")).toBeVisible(); // commission given back
+  });
+
+  await test.step("guest cancels a second order before it ships", async () => {
+    await guest.goto(`/shop?q=${encodeURIComponent(PRODUCT)}`);
+    await guest.getByRole("link", { name: new RegExp(PRODUCT) }).first().click();
+    await guest.getByRole("button", { name: "Add to cart" }).click();
+    await expect(guest.getByText("Added to cart")).toBeVisible();
+    await guest.goto("/checkout");
+    await guest.getByLabel("Full name").fill(GUEST.name);
+    await guest.getByLabel("Mobile number").fill(GUEST.phone);
+    await guest.getByLabel("Address", { exact: true }).fill("1 Galle Road");
+    await guest.getByLabel("City").fill("Colombo");
+    await guest.getByRole("button", { name: "Place order" }).click();
+    await expect(guest).toHaveURL(/placed=1$/);
+    await guest.getByText(`Cancel items from ${SHOP}`).click();
+    await guest.getByRole("button", { name: "Cancel these items" }).click();
+    await expect(guest.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+    const second = decodeURIComponent(/\/orders\/([^/?]+)/.exec(guest.url())![1]);
+    await expectSms("+94771234567", `order ${second} was cancelled by the customer`);
+  });
+
+  await test.step("screens fit a phone", async () => {
+    for (const [page, path] of [
+      [guest, `/orders/${encodeURIComponent(orderNumber)}`],
+      [vendor, "/vendor/finance"],
+      [vendor, "/vendor/delivery"],
+      [admin, "/admin/finance"],
+      [admin, `/admin/orders/${encodeURIComponent(orderNumber)}`],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect((await page.goto(path))?.ok(), path).toBe(true);
+      await expect(page.getByText("This page could not be found.")).toHaveCount(0);
+      await expect(page.getByText("Loading…")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(390);
+      await page.screenshot({ path: `e2e/.output/phone${path.replace(/\W+/g, "-")}.png`, fullPage: true });
+    }
   });
 });

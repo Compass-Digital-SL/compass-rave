@@ -70,6 +70,21 @@ enum VendorOrderStatus {
   CANCELLED
 }
 
+/// Who cancelled a shop's part of an order (T-37).
+enum CancelledBy {
+  CUSTOMER
+  VENDOR
+  ADMIN
+}
+
+/// Who physically takes the customer's cash for a COD part (T-37). The platform never holds COD money
+/// unless an admin sets PLATFORM on that part and then records what was actually received.
+enum CodCollector {
+  VENDOR // the shop (own rider / hand delivery)
+  VENDOR_COURIER // a courier working for the shop, which pays the shop
+  PLATFORM // the platform (its own courier account)
+}
+
 // ---------- Users ----------
 
 model User {
@@ -159,29 +174,35 @@ model Address {
 // ---------- Vendors & subscriptions ----------
 
 model Vendor {
-  id                String       @id @default(cuid())
-  userId            String       @unique
-  shopName          String
-  slug              String       @unique
-  description       String?
-  logoUrl           String?
-  nicNumber         String?
-  brNumber          String?
-  documentUrls      String[]
-  bankName          String?
-  bankBranch        String?
-  bankAccountName   String?
-  bankAccountNumber String?
-  status            VendorStatus @default(PENDING)
-  rejectionReason   String?
-  approvedAt        DateTime?
+  id                    String       @id @default(cuid())
+  userId                String       @unique
+  shopName              String
+  slug                  String       @unique
+  description           String?
+  logoUrl               String?
+  nicNumber             String?
+  brNumber              String?
+  documentUrls          String[]
+  bankName              String?
+  bankBranch            String?
+  bankAccountName       String?
+  bankAccountNumber     String?
+  status                VendorStatus @default(PENDING)
+  rejectionReason       String?
+  approvedAt            DateTime?
   // Showcase shop run by the platform, not a real seller: public without a subscription, its products
   // can be browsed but never bought (checkout uses `purchasableProductWhere`). Set only by scripts/create-demo-shops.ts.
-  isDemo            Boolean      @default(false)
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  isDemo                Boolean      @default(false)
+  // Delivery (T-37): flat fee per order from this shop; null = not set yet (the shop can't take orders).
+  // `VendorDeliveryRate` overrides it per district; orders over `freeDeliveryOverCents` ship free.
+  deliveryFeeCents      Int?
+  freeDeliveryOverCents Int?
+  // Commission for this shop in basis points (100 = 1%); null = the platform rate.
+  commissionBps         Int?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscriptions  Subscription[]
   products       Product[]
   vendorOrders   VendorOrder[]
@@ -189,8 +210,22 @@ model Vendor {
   coupons        Coupon[]
   rentalItems    RentalItem[]
   rentalBookings RentalBooking[]
+  deliveryRates  VendorDeliveryRate[]
+  ledgerEntries  VendorLedgerEntry[]
 
   @@index([status])
+}
+
+/// A shop's delivery fee for one district, instead of its flat fee (T-37).
+model VendorDeliveryRate {
+  id       String @id @default(cuid())
+  vendorId String
+  district String
+  feeCents Int
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, district])
 }
 
 model Plan {
@@ -363,27 +398,43 @@ model Order {
 }
 
 model VendorOrder {
-  id             String            @id @default(cuid())
-  orderId        String
-  vendorId       String
-  status         VendorOrderStatus @default(PENDING)
-  subtotalCents  Int
-  shippingCents  Int               @default(0)
-  discountCents  Int               @default(0) // this shop part's share of the order coupon
-  courier        String?
-  trackingNumber String?
-  shippedAt      DateTime?
-  deliveredAt    DateTime?
-  cancelledAt    DateTime?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id                String            @id @default(cuid())
+  orderId           String
+  vendorId          String
+  status            VendorOrderStatus @default(PENDING)
+  subtotalCents     Int
+  shippingCents     Int               @default(0)
+  discountCents     Int               @default(0) // this shop part's share of the order coupon
+  courier           String?
+  trackingNumber    String?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
+  cancelledAt       DateTime?
+  cancelledBy       CancelledBy?
+  cancelReason      String?
+  // Commission agreed at checkout (T-37): on items after coupon, never on delivery. Null = placed before T-37.
+  // Owed only once the part is DELIVERED (see VendorLedgerEntry).
+  commissionBps     Int?
+  commissionCents   Int?
+  // COD cash (T-37): who takes it (chosen when shipping) and what that party reports having received.
+  // codCollectedAt null = not recorded yet; the amount can be less than expected (reported as short).
+  codCollector      CodCollector?
+  codCollectedCents Int?
+  codCollectedAt    DateTime?
+  codRecordedBy     String? // email of who recorded it
+  codNote           String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
-  order  Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  vendor Vendor      @relation(fields: [vendorId], references: [id])
-  items  OrderItem[]
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendor         Vendor              @relation(fields: [vendorId], references: [id])
+  items          OrderItem[]
+  returnRequests ReturnRequest[]
+  ledgerEntries  VendorLedgerEntry[]
 
   @@unique([orderId, vendorId])
   @@index([vendorId, status])
+  @@index([deliveredAt])
 }
 
 model OrderItem {
@@ -401,8 +452,141 @@ model OrderItem {
   vendorOrder VendorOrder     @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
   product     Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
   variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  returnItems ReturnItem[]
 
   @@index([vendorOrderId])
+}
+
+// ---------- Marketplace accounting (T-37) ----------
+
+/// One row (`id` = "platform"): rates for new orders. Past orders keep the rate they were placed with.
+model PlatformSettings {
+  id               String   @id @default("platform")
+  commissionBps    Int      @default(0)
+  returnWindowDays Int      @default(7)
+  updatedAt        DateTime @updatedAt
+}
+
+enum LedgerEntryType {
+  COMMISSION // − commission on a delivered part
+  COMMISSION_REVERSAL // + commission given back on a refund
+  COD_RECEIVED // + COD cash the platform actually received for the shop
+  PLATFORM_REFUND // − refund the platform paid to a customer for the shop
+  PAYOUT // − paid out to the shop
+  VENDOR_PAYMENT // + paid by the shop to the platform (commission settlement)
+  ADJUSTMENT // ± correction by an admin, with a note
+}
+
+/// Append-only account between the platform and one shop (a DB trigger refuses UPDATE and DELETE).
+/// Sum of `amountCents`: positive = the platform owes the shop, negative = the shop owes the platform.
+model VendorLedgerEntry {
+  id              String          @id @default(cuid())
+  vendorId        String
+  vendorOrderId   String?
+  returnRequestId String?
+  type            LedgerEntryType
+  amountCents     Int
+  /// Idempotency key: the same event can never be posted twice.
+  key             String          @unique
+  reference       String? // bank / cash reference for PAYOUT and VENDOR_PAYMENT
+  note            String?
+  createdByEmail  String
+  createdAt       DateTime        @default(now())
+
+  vendor        Vendor         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorOrder   VendorOrder?   @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  returnRequest ReturnRequest? @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+
+  @@index([vendorId, createdAt])
+  @@index([vendorOrderId])
+  @@index([createdAt])
+}
+
+enum ReturnType {
+  RETURN // items go back, then refund
+  REFUND_ONLY // nothing to send back (e.g. missing item)
+}
+
+enum ReturnReason {
+  DAMAGED
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  MISSING_ITEM
+  CHANGED_MIND
+  OTHER
+}
+
+/// REQUESTED → APPROVED → (RECEIVED, for returns) → REFUNDED; REJECTED by the shop/admin; CANCELLED by the customer.
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  RECEIVED
+  REFUNDED
+  REJECTED
+  CANCELLED
+}
+
+enum RefundPayer {
+  VENDOR
+  PLATFORM
+}
+
+enum RefundMethod {
+  CASH
+  BANK_TRANSFER
+  OTHER
+}
+
+/// A customer's return / refund request for a delivered shop part. Money is paid outside the site;
+/// `refundReference` records it.
+model ReturnRequest {
+  id              String        @id @default(cuid())
+  requestNumber   String        @unique
+  vendorOrderId   String
+  type            ReturnType
+  reason          ReturnReason
+  details         String?
+  status          ReturnStatus  @default(REQUESTED)
+  /// Value of the returned items after their coupon share; requestedCents adds the delivery fee when the
+  /// shop is at fault for the whole part.
+  itemsCents      Int
+  requestedCents  Int
+  approvedCents   Int?
+  decisionNote    String?
+  decidedBy       String? // email
+  decidedAt       DateTime?
+  /// Customer asked the platform to review a rejection.
+  escalatedAt     DateTime?
+  escalationNote  String?
+  receivedAt      DateTime?
+  restocked       Boolean       @default(false)
+  refundPayer     RefundPayer?
+  refundMethod    RefundMethod?
+  refundReference String?
+  refundedBy      String?
+  refundedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  vendorOrder   VendorOrder         @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  items         ReturnItem[]
+  ledgerEntries VendorLedgerEntry[]
+
+  @@index([vendorOrderId])
+  @@index([status, createdAt])
+}
+
+model ReturnItem {
+  id              String @id @default(cuid())
+  returnRequestId String
+  orderItemId     String
+  quantity        Int
+
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  orderItem     OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([returnRequestId, orderItemId])
+  @@index([orderItemId])
 }
 
 // ---------- Coupons ----------

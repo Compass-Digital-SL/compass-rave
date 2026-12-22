@@ -146,7 +146,7 @@ describe("applyCoupon (checkout plan)", () => {
       colour: null,
       priceCents: null,
       stock: 10,
-      product: { id: `p-${id}`, name: id, slug: id, priceCents, imageUrl: null, vendor: { id: vendorId, shopName: vendorId, slug: vendorId } },
+      product: { id: `p-${id}`, name: id, slug: id, priceCents, imageUrl: null, vendor: { id: vendorId, shopName: vendorId, slug: vendorId, deliveryFeeCents: 0, freeDeliveryOverCents: null, deliveryRates: [] } },
     };
   }
   const plan = buildOrderPlan(

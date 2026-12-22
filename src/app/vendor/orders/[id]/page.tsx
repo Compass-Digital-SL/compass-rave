@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CashPanel } from "@/components/orders/cash-panel";
 import { OrderProgress } from "@/components/orders/order-progress";
 import { VendorOrderActions } from "@/components/orders/vendor-order-actions";
 import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { partTotalCents, vendorVisibleOrderWhere } from "@/lib/orders/rules";
+import { RETURN_STATUS_LABEL } from "@/lib/returns/rules";
 import { formatLkr } from "@/lib/subscriptions/rules";
 
 export const metadata: Metadata = { title: "Order" };
@@ -43,6 +45,16 @@ async function VendorOrder({ params }: Pick<PageProps<"/vendor/orders/[id]">, "p
       shippedAt: true,
       deliveredAt: true,
       cancelledAt: true,
+      cancelledBy: true,
+      cancelReason: true,
+      codCollector: true,
+      codCollectedCents: true,
+      codCollectedAt: true,
+      codRecordedBy: true,
+      codNote: true,
+      commissionBps: true,
+      commissionCents: true,
+      returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, requestNumber: true, status: true } },
       items: {
         orderBy: { createdAt: "asc" },
         select: { id: true, productName: true, variantLabel: true, unitPriceCents: true, quantity: true },
@@ -83,9 +95,9 @@ async function VendorOrder({ params }: Pick<PageProps<"/vendor/orders/[id]">, "p
       <section className="rounded-xl border border-border bg-card p-4">
         <OrderProgress order={vo} />
         <div className="mt-4 border-t border-border pt-4">
-          <VendorOrderActions id={vo.id} status={vo.status} />
+          <VendorOrderActions id={vo.id} status={vo.status} cod={order.paymentMethod === "COD"} collector={vo.codCollector} />
           {(vo.status === "DELIVERED" || vo.status === "CANCELLED") && (
-            <p className="text-sm text-muted-foreground">This order is closed — no further actions.</p>
+            <p className="text-sm text-muted-foreground">This order is closed.</p>
           )}
         </div>
       </section>
@@ -114,11 +126,40 @@ async function VendorOrder({ params }: Pick<PageProps<"/vendor/orders/[id]">, "p
             <span className="shrink-0 tabular-nums text-neon-lime">−{formatLkr(vo.discountCents)}</span>
           </p>
         )}
+        {vo.commissionBps !== null && (
+          <p className="flex justify-between border-t border-border px-4 py-3 text-sm">
+            <span className="text-muted-foreground">Delivery fee</span>
+            <span className="tabular-nums">{vo.shippingCents === 0 ? "Free" : formatLkr(vo.shippingCents)}</span>
+          </p>
+        )}
         <p className="flex justify-between border-t border-border px-4 py-3 text-sm font-medium">
           <span>{order.paymentMethod === "COD" ? "Collect on delivery" : "Paid by card · nothing to collect"}</span>
           <span className="tabular-nums">{formatLkr(collect)}</span>
         </p>
       </section>
+
+      {order.paymentMethod === "COD" && (
+        <section aria-label="Cash" className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mb-2 font-heading text-base font-semibold">Cash on delivery</h2>
+          <CashPanel part={vo} viewer="VENDOR" />
+        </section>
+      )}
+
+      {vo.returnRequests.length > 0 && (
+        <section className="rounded-xl border border-border bg-card p-4 text-sm">
+          <h2 className="font-heading text-base font-semibold">Returns</h2>
+          <ul className="mt-2">
+            {vo.returnRequests.map((r) => (
+              <li key={r.id}>
+                <Link href={`/vendor/returns/${r.id}`} className="font-mono text-neon-cyan hover:underline">
+                  {r.requestNumber}
+                </Link>{" "}
+                · {RETURN_STATUS_LABEL[r.status]}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="rounded-xl border border-border bg-card p-4 text-sm">
         <h2 className="font-heading text-base font-semibold">Deliver to</h2>

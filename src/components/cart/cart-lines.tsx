@@ -25,6 +25,9 @@ export function CartLines({ plan, editable }: { plan: OrderPlan; editable: boole
             </span>
             <span className="text-right text-muted-foreground tabular-nums">
               {formatLkr(group.subtotalCents)}
+              <span className="block text-xs">
+                {group.shippingCents === 0 && !group.shippingEstimated ? "Free delivery" : `+ ${formatLkr(group.shippingCents)} delivery${group.shippingEstimated ? " (standard)" : ""}`}
+              </span>
               {group.discountCents > 0 && <span className="block text-neon-lime">−{formatLkr(group.discountCents)} coupon</span>}
             </span>
           </header>
@@ -89,7 +92,15 @@ export function OrderTotals({
   totalCents,
   discountCents = 0,
   couponCode,
-}: Pick<OrderPlan, "subtotalCents" | "shippingCents" | "totalCents"> & { discountCents?: number; couponCode?: string | null }) {
+  shippingEstimated = false,
+  shippingUnknown = false,
+}: Pick<OrderPlan, "subtotalCents" | "shippingCents" | "totalCents"> & {
+  discountCents?: number;
+  couponCode?: string | null;
+  shippingEstimated?: boolean;
+  /** Orders from before delivery fees existed: the shop arranged delivery itself. */
+  shippingUnknown?: boolean;
+}) {
   return (
     <dl className="flex flex-col gap-2 text-sm">
       <div className="flex justify-between">
@@ -98,13 +109,16 @@ export function OrderTotals({
       </div>
       <div className="flex justify-between">
         <dt className="text-muted-foreground">Delivery</dt>
-        <dd className="tabular-nums">{shippingCents === 0 ? "Arranged by each shop" : formatLkr(shippingCents)}</dd>
+        <dd className="tabular-nums">{shippingUnknown ? "Arranged by each shop" : shippingCents === 0 && !shippingEstimated ? "Free" : formatLkr(shippingCents)}</dd>
       </div>
       {discountCents > 0 && (
         <div className="flex justify-between gap-2">
           <dt className="min-w-0 break-words text-muted-foreground">Coupon{couponCode && <span className="font-mono"> {couponCode}</span>}</dt>
           <dd className="shrink-0 tabular-nums text-neon-lime">−{formatLkr(discountCents)}</dd>
         </div>
+      )}
+      {shippingEstimated && (
+        <p className="text-xs text-muted-foreground">Standard delivery fee. Choose your district for the exact one.</p>
       )}
       <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
         <dt>Total</dt>

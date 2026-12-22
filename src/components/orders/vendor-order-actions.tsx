@@ -4,12 +4,23 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { VendorOrderStatus } from "@/generated/prisma/enums";
+import { selectClass } from "@/components/ui/select-class";
+import type { CodCollector, VendorOrderStatus } from "@/generated/prisma/enums";
 import { updateVendorOrder, type OrderActionState } from "@/lib/orders/actions";
 import { VENDOR_ORDER_TRANSITIONS } from "@/lib/orders/rules";
 
 /** Next-step buttons for one vendor order; shipping asks for the courier + tracking number. */
-export function VendorOrderActions({ id, status }: { id: string; status: VendorOrderStatus }) {
+export function VendorOrderActions({
+  id,
+  status,
+  cod,
+  collector,
+}: {
+  id: string;
+  status: VendorOrderStatus;
+  cod: boolean;
+  collector: CodCollector | null;
+}) {
   const [state, formAction, pending] = useActionState<OrderActionState, FormData>(updateVendorOrder, undefined);
   const next = VENDOR_ORDER_TRANSITIONS[status];
   if (next.length === 0) return null;
@@ -38,6 +49,18 @@ export function VendorOrderActions({ id, status }: { id: string; status: VendorO
             <Label htmlFor="trackingNumber">Tracking number (optional)</Label>
             <Input id="trackingNumber" name="trackingNumber" maxLength={60} />
           </div>
+          {cod && collector !== "PLATFORM" && (
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label htmlFor="collector">Who collects the cash?</Label>
+              <select id="collector" name="collector" required defaultValue="" className={selectClass}>
+                <option value="" disabled>
+                  Choose…
+                </option>
+                <option value="VENDOR">We do (own delivery)</option>
+                <option value="VENDOR_COURIER">Our courier, then pays us</option>
+              </select>
+            </div>
+          )}
           <Button type="submit" disabled={pending} className="shadow-glow-pink">
             Mark shipped
           </Button>
@@ -57,14 +80,19 @@ export function VendorOrderActions({ id, status }: { id: string; status: VendorO
       {next.includes("CANCELLED") && (
         <form
           action={formAction}
+          className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-end"
           onSubmit={(e) => {
-            if (!window.confirm("Cancel this order? The items go back into stock. This can't be undone.")) e.preventDefault();
+            if (!window.confirm(status === "SHIPPED" ? "Only do this when the parcel is back with you. The items go back into stock. Continue?" : "Cancel this order? The items go back into stock. This can't be undone.")) e.preventDefault();
           }}
         >
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="to" value="CANCELLED" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Label htmlFor="reason">{status === "SHIPPED" ? "Why did delivery fail? The customer sees this." : "Reason for cancelling. The customer sees this."}</Label>
+            <Input id="reason" name="reason" required minLength={3} maxLength={300} />
+          </div>
           <Button type="submit" variant="outline" disabled={pending} className="text-destructive">
-            Cancel order
+            {status === "SHIPPED" ? "Delivery failed" : "Cancel order"}
           </Button>
         </form>
       )}

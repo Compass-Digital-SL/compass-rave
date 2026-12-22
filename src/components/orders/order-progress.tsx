@@ -1,5 +1,5 @@
-import type { VendorOrderStatus } from "@/generated/prisma/enums";
-import { STATUS_LABEL, STATUS_TONE, formatOrderDate } from "@/lib/orders/rules";
+import type { CancelledBy, VendorOrderStatus } from "@/generated/prisma/enums";
+import { CANCELLED_BY_LABEL, STATUS_LABEL, STATUS_TONE, formatOrderDate } from "@/lib/orders/rules";
 import { cn } from "@/lib/utils";
 
 export type ProgressOrder = {
@@ -10,6 +10,8 @@ export type ProgressOrder = {
   cancelledAt: Date | null;
   courier: string | null;
   trackingNumber: string | null;
+  cancelledBy?: CancelledBy | null;
+  cancelReason?: string | null;
 };
 
 /** Status + timeline of one vendor's part of an order, with courier and tracking number once shipped. */
@@ -43,6 +45,12 @@ export function OrderProgress({ order, hideStatus = false }: { order: ProgressOr
           </li>
         ))}
       </ol>
+      {order.cancelledBy && (
+        <p className="break-words text-xs text-muted-foreground">
+          Cancelled by {CANCELLED_BY_LABEL[order.cancelledBy]}
+          {order.cancelReason && `: ${order.cancelReason}`}
+        </p>
+      )}
     </div>
   );
 }

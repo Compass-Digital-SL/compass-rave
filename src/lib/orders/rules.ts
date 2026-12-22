@@ -2,12 +2,13 @@ import type { VendorOrderStatus } from "@/generated/prisma/enums";
 
 /**
  * Vendor order lifecycle: PENDING → CONFIRMED → SHIPPED → DELIVERED, with CANCELLED allowed
- * only before the parcel ships. DELIVERED and CANCELLED are final.
+ * before the parcel ships, or after it when the delivery failed (customer refused / not reachable) and the
+ * parcel is back at the shop. DELIVERED and CANCELLED are final (later refunds go through returns).
  */
 export const VENDOR_ORDER_TRANSITIONS: Record<VendorOrderStatus, readonly VendorOrderStatus[]> = {
   PENDING: ["CONFIRMED", "CANCELLED"],
   CONFIRMED: ["SHIPPED", "CANCELLED"],
-  SHIPPED: ["DELIVERED"],
+  SHIPPED: ["DELIVERED", "CANCELLED"],
   DELIVERED: [],
   CANCELLED: [],
 };
@@ -19,6 +20,13 @@ export function canTransition(from: VendorOrderStatus, to: VendorOrderStatus): b
 }
 
 export type Shipment = { courier: string; trackingNumber?: string };
+
+/** Customers can cancel their own part until it ships; after that they refuse the parcel or ask for a return. */
+export function customerCanCancel(status: VendorOrderStatus): boolean {
+  return status === "PENDING" || status === "CONFIRMED";
+}
+
+export const CANCELLED_BY_LABEL = { CUSTOMER: "the customer", VENDOR: "the shop", ADMIN: "acyncravers.lk" } as const;
 
 /** Columns to write for a transition; timestamps record when each step happened. */
 export function transitionData(to: VendorOrderStatus, now: Date, shipment?: Shipment) {

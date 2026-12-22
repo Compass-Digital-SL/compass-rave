@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { MarkPaidButton } from "@/components/admin/mark-paid-button";
-import { auditLabel, codPaidGate } from "@/lib/admin/rules";
+import { TextField } from "@/components/finance/field";
+import { CashPanel } from "@/components/orders/cash-panel";
+import { ActionForm } from "@/components/ui/action-form";
+import { auditLabel } from "@/lib/admin/rules";
 import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { formatOrderDate, partTotalCents, payableTotals, STATUS_LABEL, STATUS_TONE } from "@/lib/orders/rules";
+import { adminCancelOrderPart } from "@/lib/orders/actions";
+import { CANCELLED_BY_LABEL, canTransition, formatOrderDate, partTotalCents, payableTotals, STATUS_LABEL, STATUS_TONE } from "@/lib/orders/rules";
+import { RETURN_STATUS_LABEL } from "@/lib/returns/rules";
 import { formatLkr } from "@/lib/subscriptions/rules";
 
 export const metadata: Metadata = { title: "Order" };
@@ -35,6 +39,7 @@ async function OrderDetail({ params }: { params: PageProps<"/admin/orders/[order
         orderBy: { createdAt: "asc" },
         include: {
           vendor: { select: { id: true, shopName: true } },
+          returnRequests: { orderBy: { createdAt: "desc" }, select: { id: true, requestNumber: true, status: true } },
           items: { select: { id: true, productName: true, variantLabel: true, unitPriceCents: true, quantity: true } },
         },
       },
@@ -46,7 +51,6 @@ async function OrderDetail({ params }: { params: PageProps<"/admin/orders/[order
     orderBy: { createdAt: "desc" },
   });
   const payable = payableTotals(order, order.vendorOrders);
-  const gate = codPaidGate(order, order.vendorOrders);
 
   return (
     <>
@@ -82,14 +86,9 @@ async function OrderDetail({ params }: { params: PageProps<"/admin/orders/[order
               Coupon <span className="font-mono">{order.couponCode}</span> −{formatLkr(order.discountCents)}
             </p>
           )}
-          <div className="mt-3">
-            {gate.ok ? (
-              <MarkPaidButton orderId={order.id} />
-            ) : (
-              order.paymentMethod === "COD" &&
-              order.paymentStatus === "PENDING" && <p className="text-sm text-muted-foreground">{gate.error}</p>
-            )}
-          </div>
+          {order.paymentMethod === "COD" && order.paymentStatus === "PENDING" && (
+            <p className="mt-2 text-sm text-muted-foreground">Becomes PAID when the cash of every delivered shop part is recorded in full.</p>
+          )}
         </div>
       </section>
 
@@ -119,9 +118,45 @@ async function OrderDetail({ params }: { params: PageProps<"/admin/orders/[order
               {vo.shippedAt && `shipped ${formatOrderDate(vo.shippedAt)} · `}
               {vo.deliveredAt && `delivered ${formatOrderDate(vo.deliveredAt)} · `}
               {vo.cancelledAt && `cancelled ${formatOrderDate(vo.cancelledAt)} · `}
-              subtotal {formatLkr(vo.subtotalCents)}
-              {vo.discountCents > 0 && ` · coupon −${formatLkr(vo.discountCents)} · collect ${formatLkr(partTotalCents(vo))}`}
+              items {formatLkr(vo.subtotalCents)}
+              {vo.discountCents > 0 && ` · coupon −${formatLkr(vo.discountCents)}`}
+              {` · delivery ${formatLkr(vo.shippingCents)} · customer pays ${formatLkr(partTotalCents(vo))}`}
             </p>
+            {vo.cancelledBy && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Cancelled by {CANCELLED_BY_LABEL[vo.cancelledBy]}
+                {vo.cancelReason && `: ${vo.cancelReason}`}
+              </p>
+            )}
+            {vo.returnRequests.map((r) => (
+              <p key={r.id} className="mt-1 text-sm">
+                Return{" "}
+                <Link href={`/admin/returns/${r.id}`} className="font-mono text-neon-cyan hover:underline">
+                  {r.requestNumber}
+                </Link>{" "}
+                · {RETURN_STATUS_LABEL[r.status]}
+              </p>
+            ))}
+            {order.paymentMethod === "COD" && (
+              <div className="mt-4 border-t border-border pt-4">
+                <CashPanel part={vo} viewer="ADMIN" />
+              </div>
+            )}
+            {canTransition(vo.status, "CANCELLED") && (order.paymentMethod === "COD" || order.paymentStatus === "PAID") && (
+              <details className="mt-3 border-t border-border pt-3 text-sm">
+                <summary className="cursor-pointer text-destructive">Cancel this part</summary>
+                <ActionForm
+                  action={adminCancelOrderPart}
+                  submit="Cancel part"
+                  variant="outline"
+                  className="mt-3"
+                  confirm={vo.status === "SHIPPED" ? "Only when the parcel is back at the shop. Cancel this part?" : "Cancel this part? The items go back into stock."}
+                >
+                  <input type="hidden" name="id" value={vo.id} />
+                  <TextField id={`cancel-${vo.id}`} name="reason" label="Reason (customer and shop see this)" required minLength={3} maxLength={300} />
+                </ActionForm>
+              </details>
+            )}
           </li>
         ))}
       </ul>
