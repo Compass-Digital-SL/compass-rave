@@ -25,6 +25,11 @@ export function SiteFooter() {
                 Track order
               </Link>
             </li>
+            <li>
+              <Link href="/help" className="hover:text-neon-cyan">
+                Help
+              </Link>
+            </li>
           </ul>
         </nav>
       </div>

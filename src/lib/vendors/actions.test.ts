@@ -20,7 +20,7 @@ const tx = {
 };
 vi.mock("@/lib/db", () => ({
   db: {
-    vendor: { findUnique: vi.fn() },
+    vendor: { findUnique: vi.fn(), updateMany: vi.fn() },
     user: { findUnique: vi.fn() },
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   },
@@ -29,7 +29,7 @@ vi.mock("@/lib/db", () => ({
 const { requireRole, requireUser } = await import("@/lib/auth/guards");
 const { db } = await import("@/lib/db");
 const { notifyVendorReviewed, notifyVendorSuspension } = await import("@/lib/notifications/notify");
-const { approveVendorApplication, rejectVendorApplication, restoreVendor, submitVendorApplication, suspendVendor } = await import("./actions");
+const { approveVendorApplication, rejectVendorApplication, restoreVendor, saveContactPhone, submitVendorApplication, suspendVendor } = await import("./actions");
 
 const SECRET = "abcd";
 const customer = { id: "u1", name: "A", email: "a@x.lk", role: "CUSTOMER" as const };
@@ -237,5 +237,31 @@ describe.each([
     expect((await action(undefined, input()))?.error).toMatch(/suspended/);
     expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
     expect(notifyVendorSuspension).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveContactPhone", () => {
+  const input = (contactPhone: string) => {
+    const fd = new FormData();
+    fd.set("contactPhone", contactPhone);
+    return fd;
+  };
+
+  it("saves, normalises and clears only the signed-in vendor's own number", async () => {
+    vi.mocked(requireRole).mockResolvedValue({ id: "v-user", name: null, email: null, role: "VENDOR" });
+    vi.mocked(db.vendor.updateMany).mockResolvedValue({ count: 1 });
+    expect(await saveContactPhone(undefined, input("077 123 4567"))).toEqual({ ok: true });
+    expect(requireRole).toHaveBeenCalledWith(["VENDOR"], "/vendor/contact");
+    expect(db.vendor.updateMany).toHaveBeenLastCalledWith({ where: { userId: "v-user" }, data: { contactPhone: "+94771234567" } });
+    expect(await saveContactPhone(undefined, input("  "))).toEqual({ ok: true });
+    expect(db.vendor.updateMany).toHaveBeenLastCalledWith({ where: { userId: "v-user" }, data: { contactPhone: null } });
+  });
+
+  it("refuses a bad number and anyone who isn't a vendor", async () => {
+    vi.mocked(db.vendor.updateMany).mockClear();
+    expect((await saveContactPhone(undefined, input("12345")))?.error).toMatch(/mobile number/);
+    vi.mocked(requireRole).mockRejectedValueOnce(new Error("REDIRECT:/forbidden"));
+    await expect(saveContactPhone(undefined, input("0771234567"))).rejects.toThrow("REDIRECT:/forbidden");
+    expect(db.vendor.updateMany).not.toHaveBeenCalled();
   });
 });

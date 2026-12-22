@@ -241,6 +241,7 @@ export function vendorSuspended(o: { shopName: string; reason: string }, contact
       "If your plan renews by card, it keeps renewing until you turn that off on the Subscription page.",
       "",
       `Open your shop: ${link}`,
+      `Think this is a mistake? Contact us: ${base}/help`,
     ],
   });
 }

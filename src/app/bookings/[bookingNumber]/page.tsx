@@ -9,6 +9,8 @@ import { hasActiveHold, takesBookings, takesBookingsSelect } from "@/lib/booking
 import { db } from "@/lib/db";
 import { getCardCheckoutConfig } from "@/lib/payhere/config";
 import { requestNow } from "@/lib/storefront/queries";
+import { publicContactPhone } from "@/lib/vendors/contact";
+import { ContactButtons } from "@/components/vendors/contact-buttons";
 
 export const metadata: Metadata = { title: "Your booking", robots: { index: false } };
 
@@ -48,7 +50,7 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
       note: true,
       contactName: true,
       contactPhone: true,
-      vendor: { select: { shopName: true, slug: true } },
+      vendor: { select: { shopName: true, slug: true, isDemo: true, contactPhone: true } },
       rentalItem: { select: takesBookingsSelect },
     },
   });
@@ -66,6 +68,7 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
   }
 
   const open = booking.status === "REQUESTED" || booking.status === "QUOTED";
+  const phone = publicContactPhone(booking.vendor);
   const paused = open && !takesBookings(booking.rentalItem);
   const held = hasActiveHold(booking, now);
   const holdNote = held && booking.depositStatus === "PENDING" && payhere !== "return";
@@ -113,13 +116,24 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
           cardAvailable={getCardCheckoutConfig() !== null}
         />
       )}
-      <p className="text-sm text-muted-foreground">
-        Questions? Visit{" "}
-        <Link href={`/shop/${booking.vendor.slug}`} className="text-neon-cyan hover:underline">
-          {booking.vendor.shopName}
-        </Link>
-        .
-      </p>
+      <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+        <p>
+          Questions? {phone ? "Ask" : "Visit"}{" "}
+          <Link href={`/shop/${booking.vendor.slug}`} className="text-neon-cyan hover:underline">
+            {booking.vendor.shopName}
+          </Link>
+          , or{" "}
+          <Link href="/help" className="text-neon-cyan hover:underline">
+            get help from acyncravers.lk
+          </Link>
+          .
+        </p>
+        {phone && (
+          <div className="text-foreground">
+            <ContactButtons phone={phone} name={booking.vendor.shopName} message={`Hi ${booking.vendor.shopName}, I have a question about my booking ${booking.bookingNumber}: `} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

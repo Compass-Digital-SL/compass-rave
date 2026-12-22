@@ -10,6 +10,7 @@ import { requireRole, requireUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { notifyVendorReviewed, notifyVendorSuspension } from "@/lib/notifications/notify";
 import { applicationGate, slugify } from "./application";
+import { contactPhoneSchema } from "./contact";
 import { verifyApplicationDocuments } from "./documents";
 import { rejectApplicationSchema, suspensionSchema, vendorApplicationSchema, vendorIdSchema } from "./schemas";
 
@@ -195,6 +196,17 @@ export async function suspendVendor(_prev: FormState, formData: FormData): Promi
 
 export async function restoreVendor(_prev: FormState, formData: FormData): Promise<FormState> {
   return setSuspended(false, formData);
+}
+
+/** The signed-in vendor's public contact number; empty removes it. Also while suspended: customers still have open orders. */
+export async function saveContactPhone(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireRole(["VENDOR"], "/vendor/contact");
+  const parsed = contactPhoneSchema.safeParse(formData.get("contactPhone"));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the number." };
+  const { count } = await db.vendor.updateMany({ where: { userId: user.id }, data: { contactPhone: parsed.data } });
+  if (count !== 1) return { error: "No shop found for your account." };
+  refresh();
+  return { ok: true };
 }
 
 /**

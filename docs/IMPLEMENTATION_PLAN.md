@@ -36,6 +36,7 @@
 | T-27 | Password reset by email; ends older sessions | T-25 | M | ☑ on branch, awaiting review; real email unverified |
 | T-29 | Phone and tablet header | — | S | ☑ on branch, awaiting review |
 | MP-03 | Suspend a shop, hide a rental | — | M | ☑ on branch, awaiting review |
+| MP-02 | Shop contact buttons and Help page | — | S | ☑ on branch, awaiting review; needs `HELP_WHATSAPP` / `HELP_EMAIL` |
 
 T-23–T-36 are the QA fix tasks (T-25, T-26, T-27 and T-29 are built); details on branch `docs/qa-fix-plan`.
 
@@ -229,6 +230,12 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 - **Plan time:** keeps running during a suspension, and card auto-renew keeps charging until the shop turns it off.
 - **Hide a rental:** `/admin/rentals`, like products. The shop sees the reason on its Rentals page; no message is sent.
 - **Status:** ☑ 2026-12-22. 648 unit and 50 database tests, E2E, lint, typecheck and build pass; full flow checked in a production build at 360 px. Needs migration `20261222230000_suspend_shop_hide_rental` before the code goes live. Not merged or deployed.
+
+### MP-02 — Shop contact and help
+- **Shop number:** `/vendor/contact` sets `Vendor.contactPhone`, a public business mobile number. It starts empty, is optional, and is never filled from the private `User.phone`. The dashboard reminds shops that have none.
+- **Buttons:** WhatsApp (wa.me link, message already written) and call, on the order page (order number), booking page (booking number) and shop page. Never for demo shops (`publicContactPhone`). They stay on open orders while a shop is suspended.
+- **Platform help:** `/help`, linked from every footer, shows `HELP_WHATSAPP` and `HELP_EMAIL`. Until one is set it says details are coming. Redeploy after changing them.
+- **Status:** ☑ 2026-12-22. 653 unit and 50 database tests, E2E, lint, typecheck and build pass; flow checked in a production build at 360 px. No WhatsApp message was really sent. Needs migration `20261222235000_vendor_contact_phone` before the code goes live. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

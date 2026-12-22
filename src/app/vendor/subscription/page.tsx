@@ -159,7 +159,12 @@ async function Subscription({ searchParams }: { searchParams: PageProps<"/vendor
                 ))}
               </ul>
             ) : (
-              <p className="mt-2">Contact support for our bank details.</p>
+              <p className="mt-2">
+                <Link href="/help" className="text-neon-cyan hover:underline">
+                  Contact us
+                </Link>{" "}
+                for our bank details.
+              </p>
             )}
           </div>
           <div className="mt-6">

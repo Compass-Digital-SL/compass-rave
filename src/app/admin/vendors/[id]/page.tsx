@@ -61,6 +61,7 @@ async function VendorReview({ params }: { params: PageProps<"/admin/vendors/[id]
       <dl className="mt-8 divide-y divide-border">
         <Row label="Applicant" value={`${vendor.user.name ?? ""} <${vendor.user.email ?? "no email"}>`} />
         <Row label="Mobile" value={vendor.user.phone} />
+        <Row label="Public contact" value={vendor.contactPhone} />
         <Row label="Shop slug" value={vendor.slug} />
         <Row label="Description" value={vendor.description} />
         <Row label="NIC" value={vendor.nicNumber} />

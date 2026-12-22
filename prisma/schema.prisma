@@ -202,6 +202,8 @@ model Vendor {
   // `VendorDeliveryRate` overrides it per district; orders over `freeDeliveryOverCents` ship free.
   deliveryFeeCents      Int?
   freeDeliveryOverCents Int?
+  // Business number the shop chose to show customers (MP-02); null = none. Never filled from `User.phone`, which is private.
+  contactPhone          String?
   // Commission for this shop in basis points (100 = 1%); null = the platform rate.
   commissionBps         Int?
   createdAt             DateTime     @default(now())

@@ -36,6 +36,7 @@
 | `NOTIFICATIONS_MODE` | `test` until the owner approves, then `live` |
 | `NOTIFY_LK_USER_ID` / `NOTIFY_LK_API_KEY` / `NOTIFY_LK_SENDER_ID` | Notify.lk |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Resend, sender on the verified domain |
+| `HELP_WHATSAPP` / `HELP_EMAIL` | your public help number and/or email, shown on `/help`; redeploy after a change |
 | `PAYHERE_MODE` | `sandbox`. Live card checkout is also locked in code (`LIVE_CARD_PAYMENTS_APPROVED`) until T-38 |
 | `PAYHERE_SANDBOX_CHECKOUT` | leave unset; `true` shows sandbox card checkout on dev/Preview only, never on Production |
 | `PAYHERE_MERCHANT_ID` / `PAYHERE_MERCHANT_SECRET` | merchant secret issued **for the acyncravers.lk domain** |
