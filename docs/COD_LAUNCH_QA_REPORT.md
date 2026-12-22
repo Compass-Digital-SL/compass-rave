@@ -9,7 +9,7 @@ All eight Phase 1 items are built and pass their tests. Ready for the owner's re
 
 | Check | Result |
 |---|---|
-| Unit tests (`npm test`) | 627/627 |
+| Unit tests (`npm test`) | 632/632 |
 | Real-database tests (`npm run test:db`) | 46/46 |
 | Browser test, full COD cycle (`npm run test:e2e`) | 1/1 |
 | Lint, typecheck, production build | pass |

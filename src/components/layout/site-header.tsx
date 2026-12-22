@@ -1,23 +1,23 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Menu } from "lucide-react";
 import { CartLink } from "@/components/cart/cart-link";
-import { mainNav } from "./nav-links";
-import { UserNav } from "./user-nav";
+import { MobileMenu } from "./mobile-menu";
+import { mainNav, menuItemClass } from "./nav-links";
+import { UserMenu, UserNav } from "./user-nav";
 
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4">
         <Link
           href="/"
-          className="font-heading text-lg font-bold tracking-tight text-neon-pink text-glow-pink"
+          className="font-heading whitespace-nowrap text-lg font-bold tracking-tight text-neon-pink text-glow-pink"
         >
           acyncravers<span className="text-neon-cyan">.lk</span>
         </Link>
 
         <nav aria-label="Main" className="hidden md:block">
-          <ul className="flex items-center gap-6 text-sm text-muted-foreground">
+          <ul className="flex items-center gap-6 text-sm whitespace-nowrap text-muted-foreground">
             {mainNav.map((item) => (
               <li key={item.label}>
                 <Link href={item.href} className="transition-colors hover:text-neon-cyan">
@@ -28,37 +28,27 @@ export function SiteHeader() {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <Suspense fallback={<span className="w-14" aria-hidden />}>
             <UserNav />
           </Suspense>
           <CartLink />
 
-          <details className="group relative md:hidden">
-            <summary
-              aria-label="Open menu"
-              className="list-none rounded-md p-2 text-muted-foreground hover:text-neon-cyan [&::-webkit-details-marker]:hidden"
-            >
-              <Menu className="size-5" />
-            </summary>
-            <nav
-              aria-label="Mobile"
-              className="absolute right-0 mt-2 w-48 rounded-lg border border-border bg-popover p-2 shadow-glow-pink"
-            >
-              <ul className="flex flex-col text-sm">
-                {mainNav.map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      href={item.href}
-                      className="block rounded-md px-3 py-2 hover:bg-muted hover:text-neon-cyan"
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </details>
+          <MobileMenu>
+            {/* From md these are in the bar. */}
+            <ul className="mb-2 border-b border-border pb-2 md:hidden">
+              {mainNav.map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className={menuItemClass}>
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Suspense fallback={<p className="px-3 py-2 text-muted-foreground">Loading…</p>}>
+              <UserMenu />
+            </Suspense>
+          </MobileMenu>
         </div>
       </div>
     </header>
