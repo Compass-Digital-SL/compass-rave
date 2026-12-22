@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const jar = { get: vi.fn(), set: vi.fn() };
-vi.mock("next/headers", () => ({ cookies: vi.fn(async () => jar) }));
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => jar), headers: vi.fn(async () => new Headers({ "x-forwarded-for": "203.0.113.7" })) }));
 vi.mock("@/lib/auth/guards", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => task()) }));
 vi.mock("@/lib/notifications/notify", () => ({ notifyOrderPlaced: vi.fn() }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("@/lib/rate-limit/server", () => ({ takeAttempt: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: { order: { findUnique: vi.fn() } } }));
 vi.mock("./payhere-orders", () => ({ expireUnpaidOrders: vi.fn(async () => 0), releaseUnpaidOrder: vi.fn() }));
 vi.mock("./server", async () => {
@@ -17,8 +18,9 @@ vi.mock("./server", async () => {
   }
   class CouponError extends Error {}
   class PaymentError extends Error {}
+  class GuestLimitError extends Error {}
   class TotalChangedError extends Error {}
-  return { CheckoutError, CouponError, PaymentError, TotalChangedError, placeCodOrder: vi.fn(), quoteWithCoupon: vi.fn() };
+  return { CheckoutError, CouponError, GuestLimitError, UNKNOWN_COUPON: "That coupon code isn't valid.", PaymentError, TotalChangedError, placeCodOrder: vi.fn(), quoteWithCoupon: vi.fn() };
 });
 
 const { getCurrentUser } = await import("@/lib/auth/guards");
@@ -27,6 +29,8 @@ const { notifyOrderPlaced } = await import("@/lib/notifications/notify");
 const { db } = await import("@/lib/db");
 const payhereOrders = await import("./payhere-orders");
 const { checkoutHash } = await import("@/lib/payhere/hash");
+const { takeAttempt } = await import("@/lib/rate-limit/server");
+const giveBack = vi.fn(async () => {});
 const { cancelUnpaidOrder, placeOrder, quoteCart, resumeOrderPayment } = await import("./actions");
 
 function form(patch: Record<string, string> = {}) {
@@ -69,6 +73,7 @@ beforeEach(() => {
   jar.get.mockReturnValue(undefined);
   vi.mocked(getCurrentUser).mockResolvedValue(null);
   vi.mocked(server.placeCodOrder).mockResolvedValue(ORDER);
+  vi.mocked(takeAttempt).mockResolvedValue({ allowed: true, giveBack });
 });
 
 describe("placeOrder", () => {
@@ -272,5 +277,48 @@ describe("quoteCart", () => {
     const bad = await quoteCart(items, "x");
     expect(vi.mocked(server.quoteWithCoupon).mock.calls[1][1]).toBeNull();
     expect(bad).toMatchObject({ ok: true, couponError: expect.stringMatching(/3–20/) });
+  });
+});
+
+describe("limits", () => {
+  const items = [{ variantId: "a", quantity: 1 }];
+  const only = (rule: string) => async (checks: [string, string | null][]) => ({ allowed: !checks.some(([r]) => r === rule), giveBack });
+
+  it("stops guest orders from one address, but not signed-in customers", async () => {
+    vi.mocked(takeAttempt).mockImplementation(only("guestOrderIp") as never);
+    expect((await placeOrder(undefined, form()))?.error).toMatch(/Too many orders/);
+    expect(server.placeCodOrder).not.toHaveBeenCalled();
+    vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: "N", email: "n@x.lk", role: "CUSTOMER" });
+    expect((await placeOrder(undefined, form()))?.orderNumber).toBe(ORDER.orderNumber);
+  });
+
+  it("explains the open-order limit and does not count the refused order", async () => {
+    vi.mocked(server.placeCodOrder).mockRejectedValue(new server.GuestLimitError());
+    const state = await placeOrder(undefined, form());
+    expect(state?.error).toMatch(/3 open cash on delivery orders.*sign in/);
+    expect(state?.values?.fullName).toBe("Nimal");
+    expect(giveBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts only coupon codes that don't exist, in the cart and at checkout", async () => {
+    vi.mocked(server.quoteWithCoupon).mockResolvedValueOnce({ plan: {} as never, couponError: server.UNKNOWN_COUPON });
+    await quoteCart(items, "NOPE");
+    expect(giveBack).not.toHaveBeenCalled();
+    vi.mocked(server.quoteWithCoupon).mockResolvedValueOnce({ plan: {} as never });
+    await quoteCart(items, "GLOW10");
+    expect(giveBack).toHaveBeenCalledTimes(1);
+    giveBack.mockClear();
+    vi.mocked(server.placeCodOrder).mockRejectedValue(new server.CouponError(server.UNKNOWN_COUPON));
+    await placeOrder(undefined, form({ couponCode: "NOPE" }));
+    expect(giveBack).toHaveBeenCalledTimes(1); // the guest order only
+  });
+
+  it("still prices the cart when coupon tries are used up, without checking the code", async () => {
+    vi.mocked(takeAttempt).mockImplementation(only("couponIp") as never);
+    vi.mocked(server.quoteWithCoupon).mockResolvedValue({ plan: { totalCents: 5 } as never });
+    expect(await quoteCart(items, "GLOW10")).toMatchObject({ ok: true, plan: { totalCents: 5 }, couponError: expect.stringMatching(/Too many/) });
+    expect(vi.mocked(server.quoteWithCoupon).mock.calls[0][1]).toBeNull();
+    expect((await placeOrder(undefined, form({ couponCode: "GLOW10" })))?.couponError).toMatch(/Too many/);
+    expect(server.placeCodOrder).not.toHaveBeenCalled();
   });
 });

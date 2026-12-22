@@ -395,6 +395,7 @@ model Order {
   vendorOrders VendorOrder[]
 
   @@index([customerId])
+  @@index([guestPhone])
 }
 
 model VendorOrder {
@@ -809,4 +810,14 @@ model RentalBooking {
   @@index([vendorId, status])
   @@index([customerId])
   @@index([rentalItemId, status])
+}
+
+/// Attempt counters (T-25): one row per rule + email, order number or IP address. `key` is a keyed hash, so the
+/// row does not show who it is about. Expired rows are deleted by the daily cron.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

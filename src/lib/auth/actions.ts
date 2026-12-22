@@ -1,8 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { AuthError } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
+import { TOO_MANY, clientIp } from "@/lib/rate-limit/rules";
+import { takeAttempt } from "@/lib/rate-limit/server";
+import { TooManySignIns } from "./credentials";
 import { hashPassword } from "./password";
 import { safeCallbackUrl } from "./roles";
 import { signInSchema, signUpSchema } from "./schemas";
@@ -14,6 +18,7 @@ async function passwordSignIn(email: string, password: string, callbackUrl: unkn
     await signIn("credentials", { email, password, redirectTo: safeCallbackUrl(callbackUrl) });
   } catch (error) {
     // signIn throws a redirect on success; only Auth.js errors are handled here.
+    if (error instanceof TooManySignIns) return { error: TOO_MANY };
     if (error instanceof AuthError) {
       return {
         error:
@@ -39,6 +44,9 @@ export async function signUpWithPassword(
 ): Promise<AuthFormState> {
   const parsed = signUpSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details." };
+
+  const attempt = await takeAttempt([["signUpIp", clientIp(await headers())]]);
+  if (!attempt.allowed) return { error: TOO_MANY };
 
   const { name, email, password } = parsed.data;
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });

@@ -3,8 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { authConfig } from "@/auth.config";
 import { db } from "@/lib/db";
-import { verifyPassword } from "@/lib/auth/password";
-import { signInSchema } from "@/lib/auth/schemas";
+import { authorizePassword } from "@/lib/auth/credentials";
 
 export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   ...authConfig,
@@ -26,16 +25,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
     ...authConfig.providers,
     Credentials({
       credentials: { email: {}, password: {} },
-      async authorize(raw) {
-        const parsed = signInSchema.safeParse(raw);
-        if (!parsed.success) return null;
-
-        const user = await db.user.findUnique({ where: { email: parsed.data.email } });
-        if (!user?.passwordHash) return null;
-        if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return null;
-
-        return { id: user.id, email: user.email, name: user.name, image: user.image, role: user.role };
-      },
+      authorize: (raw, request) => authorizePassword(raw, request),
     }),
   ],
 });

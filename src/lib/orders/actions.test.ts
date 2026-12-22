@@ -8,10 +8,11 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 const jar = { get: vi.fn(), set: vi.fn() };
-vi.mock("next/headers", () => ({ cookies: vi.fn(async () => jar) }));
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => jar), headers: vi.fn(async () => new Headers({ "x-forwarded-for": "203.0.113.7" })) }));
 vi.mock("@/lib/auth/guards", () => ({ requireRole: vi.fn(), getCurrentUser: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => task()) }));
 vi.mock("@/lib/notifications/notify", () => ({ notifyOrderShipped: vi.fn(), notifyOrderCancelled: vi.fn() }));
+vi.mock("@/lib/rate-limit/server", () => ({ takeAttempt: vi.fn() }));
 vi.mock("@/lib/finance/server", () => ({ lockOrder: vi.fn(), onPartDelivered: vi.fn(), syncCodPaymentStatus: vi.fn() }));
 
 const tx = {
@@ -31,6 +32,8 @@ const { requireRole } = await import("@/lib/auth/guards");
 const { refresh } = await import("next/cache");
 const { db } = await import("@/lib/db");
 const { notifyOrderShipped } = await import("@/lib/notifications/notify");
+const { takeAttempt } = await import("@/lib/rate-limit/server");
+const giveBack = vi.fn(async () => {});
 const { updateVendorOrder, trackOrder } = await import("./actions");
 
 const ORDER_ID = "cmvo0000000000000001";
@@ -160,6 +163,18 @@ describe("updateVendorOrder", () => {
 });
 
 describe("trackOrder", () => {
+  beforeEach(() => {
+    vi.mocked(takeAttempt).mockResolvedValue({ allowed: true, giveBack });
+  });
+
+  it("refuses before looking the order up once over the limit", async () => {
+    vi.mocked(takeAttempt).mockResolvedValue({ allowed: false, giveBack });
+    const state = await trackOrder(undefined, form({ orderNumber: order.orderNumber, phone: "0771234567" }));
+    expect(state?.error).toMatch(/Too many attempts/);
+    expect(takeAttempt).toHaveBeenCalledWith([["trackIp", "203.0.113.7"], ["trackOrder", order.orderNumber]]);
+    expect(db.order.findUnique).not.toHaveBeenCalled();
+  });
+
   const order = { id: "cmord000000000000001", orderNumber: "ACR-261126-7K3QXM", shippingPhone: "+94771234567", guestPhone: "+94771234567" };
 
   it("opens the order for a matching number + phone and remembers it in this browser", async () => {
@@ -167,6 +182,7 @@ describe("trackOrder", () => {
     jar.get.mockReturnValue({ value: "cmold000000000000001" });
     const url = await redirectsTo(trackOrder(undefined, form({ orderNumber: " acr-261126-7k3qxm ", phone: "077 123 4567" })));
     expect(url).toBe("/orders/ACR-261126-7K3QXM");
+    expect(giveBack).toHaveBeenCalledTimes(1);
     expect(db.order.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { orderNumber: "ACR-261126-7K3QXM" } }));
     expect(jar.set).toHaveBeenCalledWith(
       "acr_my_orders",
@@ -181,6 +197,7 @@ describe("trackOrder", () => {
     vi.mocked(db.order.findUnique).mockResolvedValue(null);
     const unknown = await trackOrder(undefined, form({ orderNumber: order.orderNumber, phone: "0771234567" }));
     expect(wrongPhone?.error).toBe(unknown?.error);
+    expect(giveBack).not.toHaveBeenCalled();
     expect(wrongPhone?.values).toEqual({ orderNumber: order.orderNumber, phone: "0711111111" });
     expect(jar.set).not.toHaveBeenCalled();
   });

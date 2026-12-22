@@ -10,7 +10,8 @@
 | `src/components/layout/` | Site shell: header, footer, nav links |
 | `src/components/ui/` | shadcn/ui components (added with `npx shadcn@latest add <name>`) |
 | `src/lib/` | Shared helpers (`utils.ts` re-exports `cn`; `db.ts` Prisma client singleton) |
-| `src/lib/auth/` | Auth helpers: `roles.ts` (protected prefixes, access check, safe callback URL), `guards.ts` (`requireRole`, server-only), `actions.ts` (sign in/up/out server actions), `schemas.ts` (Zod), `password.ts` (bcrypt) |
+| `src/lib/auth/` | Auth helpers: `roles.ts` (protected prefixes, access check, safe callback URL), `guards.ts` (`requireRole`, server-only), `actions.ts` (sign in/up/out server actions), `schemas.ts` (Zod), `password.ts` (bcrypt), `credentials.ts` (password check + sign-in limit) |
+| `src/lib/rate-limit/` | Attempt limits (T-25): `rules.ts` (pure: limits, visitor address, hashed key), `server.ts` (`takeAttempt`, `clearAttempts`, daily purge) |
 | `src/components/auth/` | Sign-in / sign-up form (client) |
 | `src/lib/uploads/` | Image uploads: `limits.ts` (types/size/folders, Zod), `cloudinary.ts` (server-only signer, `verifyUploadSignature`, `isOwnUpload`), `actions.ts` (`signImageUpload` server action) |
 | `src/components/uploads/` | `ImageUpload` client component (direct signed upload to Cloudinary) |

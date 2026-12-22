@@ -138,6 +138,11 @@ export function buildOrderPlan(items: CartItem[], variants: PricedVariant[], dis
   };
 }
 
+/** Open cash orders one phone number may have without an account (T-26). */
+export const MAX_OPEN_GUEST_COD = 3;
+
+export const GUEST_COD_LIMIT_MESSAGE = `This phone number already has ${MAX_OPEN_GUEST_COD} open cash on delivery orders. Wait until one is delivered or cancelled, or sign in to order now.`;
+
 export type CouponResult = { ok: true; plan: OrderPlan } | { ok: false; error: string };
 
 /**

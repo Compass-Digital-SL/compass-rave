@@ -458,7 +458,7 @@ describe("cancellation", () => {
   it("customer cancelling while the shop ships: exactly one wins and stock stays right", async () => {
     for (let i = 0; i < 5; i++) {
       const before = await stock(a);
-      const o = await order([[a, 1]]);
+      const o = await order([[a, 1]], { contact: { ...contact, phone: `+9477000000${i}` } }); // one phone may only have 3 open orders
       const id = o.part(a).id;
       await step(a, id, "CONFIRMED");
       as(a.user); // the customer is identified by the order cookie

@@ -4,7 +4,8 @@ vi.mock("server-only", () => ({}));
 
 const tx = {
   productVariant: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
-  order: { create: vi.fn() },
+  order: { create: vi.fn(), count: vi.fn(async () => 0) },
+  $executeRaw: vi.fn(),
   coupon: { findUnique: vi.fn(), updateMany: vi.fn() },
   platformSettings: { findUnique: vi.fn(async () => ({ commissionBps: 1000, returnWindowDays: 7 })) },
   vendor: { findMany: vi.fn(async () => [{ id: "v1", commissionBps: null }, { id: "v2", commissionBps: 500 }]) },

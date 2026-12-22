@@ -1,17 +1,19 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { after } from "next/server";
 import { cartItemsSchema } from "@/lib/cart/cart";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { notifyOrderPlaced } from "@/lib/notifications/notify";
 import { getCardCheckoutConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
-import { problemMessage, type CartProblem, type OrderPlan } from "./rules";
+import { TOO_MANY, clientIp } from "@/lib/rate-limit/rules";
+import { takeAttempt } from "@/lib/rate-limit/server";
+import { GUEST_COD_LIMIT_MESSAGE, problemMessage, type CartProblem, type OrderPlan } from "./rules";
 import { couponCodeSchema } from "@/lib/coupons/schemas";
 import { SRI_LANKA_DISTRICTS, checkoutSchema } from "./schemas";
-import { CheckoutError, CouponError, PaymentError, TotalChangedError, placeCodOrder, quoteWithCoupon } from "./server";
+import { CheckoutError, CouponError, GuestLimitError, PaymentError, TotalChangedError, UNKNOWN_COUPON, placeCodOrder, quoteWithCoupon } from "./server";
 import { canResumePayment, orderCheckoutForm, type PayhereForm } from "./payhere";
 import { expireUnpaidOrders, releaseUnpaidOrder } from "./payhere-orders";
 import {
@@ -33,6 +35,13 @@ function parseCouponCode(raw: unknown): { code: string | null } | { error: strin
   return parsed.success ? { code: parsed.data } : { error: BAD_CODE };
 }
 
+/** Count a coupon try. `settle` keeps the count only when the code doesn't exist, so real codes never use up tries. */
+async function couponAttempt(code: string | null) {
+  if (!code) return { allowed: true, settle: async () => {} };
+  const attempt = await takeAttempt([["couponIp", clientIp(await headers())]]);
+  return { allowed: attempt.allowed, settle: async (error?: string) => (error === UNKNOWN_COUPON ? undefined : attempt.giveBack()) };
+}
+
 /** Re-price the browser cart from the database (never trusts client prices). */
 export async function quoteCart(items: unknown, couponCode?: unknown, district?: unknown): Promise<QuoteResult> {
   if (Array.isArray(items) && items.length === 0) {
@@ -45,7 +54,11 @@ export async function quoteCart(items: unknown, couponCode?: unknown, district?:
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Your cart could not be read." };
   const code = parseCouponCode(couponCode);
   const area = SRI_LANKA_DISTRICTS.find((d) => d === district) ?? null;
-  const quote = await quoteWithCoupon(parsed.data, "code" in code ? code.code : null, new Date(), area);
+  const wanted = "code" in code ? code.code : null;
+  const attempt = await couponAttempt(wanted);
+  const quote = await quoteWithCoupon(parsed.data, attempt.allowed ? wanted : null, new Date(), area);
+  if (!attempt.allowed) return { ok: true, ...quote, couponError: TOO_MANY };
+  await attempt.settle(quote.couponError);
   return { ok: true, ...quote, ...("error" in code ? { couponError: code.error } : {}) };
 }
 
@@ -104,6 +117,15 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   if (card && !email) return { error: "Enter your email to pay by card — PayHere sends your receipt there.", values };
 
   const quoted = Number(formData.get("quotedTotalCents") || NaN);
+  const tries = await couponAttempt(coupon.code);
+  if (!tries.allowed) return { error: TOO_MANY, couponError: TOO_MANY, values };
+  // Guests only: many fake orders from one address would hold shops' stock.
+  const guest = await takeAttempt(user ? [] : [["guestOrderIp", clientIp(await headers())]]);
+  if (!guest.allowed) {
+    await tries.settle();
+    return { error: "Too many orders from this connection. Try again later, or sign in to order now.", values };
+  }
+
   const now = new Date();
   let order;
   try {
@@ -116,7 +138,11 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
       paymentMethod: card ? "PAYHERE" : "COD",
       expectedTotalCents: Number.isInteger(quoted) ? quoted : undefined,
     });
+    await tries.settle();
   } catch (error) {
+    await guest.giveBack(); // only placed orders count
+    await tries.settle(error instanceof CouponError ? error.message : undefined);
+    if (error instanceof GuestLimitError) return { error: GUEST_COD_LIMIT_MESSAGE, values };
     if (error instanceof CouponError) return { error: error.message, couponError: error.message, values };
     if (error instanceof TotalChangedError) {
       return { error: "A price or delivery fee just changed. Check the new total, then place your order again.", requote: true, values };

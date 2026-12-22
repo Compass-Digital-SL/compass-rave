@@ -31,8 +31,10 @@
 | T-22 | Event listings (admin) | T-14 | S | ◐ |
 | T-37 | COD-first launch: delivery fees, commission, cash records, ledger, cancellations, returns, reports; card payments locked | T-12, T-14, T-18 | L | ☑ on branch, awaiting review |
 | T-38 | PayHere marketplace payments | T-37, PayHere's written answers, owner | L | ⛔ |
+| T-25 | Limits on sign-in, sign-up, order lookup, coupon tries and guest orders | T-37 | M | ☑ on branch, awaiting review |
+| T-26 | At most 3 open guest cash orders per phone | T-25 | S | ☑ on branch, awaiting review |
 
-T-23–T-36 are reserved: they are the QA fix tasks on branch `docs/qa-fix-plan`.
+T-23–T-36 are the QA fix tasks (T-25 and T-26 are built); details on branch `docs/qa-fix-plan`.
 
 Order: Phase 1 = T-01 → T-15 (T-04 can run any time after T-01; T-07 needs a PayHere sandbox account). Phase 2 = T-16–T-19 (independent of each other). Phase 3 = T-20 → T-21; T-22 independent.
 Status: ☐ todo · ◐ in progress / partial · ⛔ blocked · ☑ completed (verified) · ✖ dropped — add "uncommitted" or the commit hash in Notes
@@ -200,6 +202,13 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 - **Completion criteria:** it is recorded per shop part who collects the cash and what is owed; the platform is never credited with COD money until an admin records receiving it; the ledger can't be edited; live card checkout can't be switched on by environment settings.
 - **Verification:** `npm test`, `npm run test:db`, `npm run test:e2e`, lint, typecheck, build.
 - **Status:** ☑ 2026-12-22 — all pass ([COD_LAUNCH_QA_REPORT.md](COD_LAUNCH_QA_REPORT.md)). Not merged or deployed.
+
+### T-25, T-26 — Attempt limits and guest cash-order cap
+- **Decisions (owner, 2026-12-22):** counters in our own Postgres (D1 b); no CAPTCHA (D2 c).
+- **Rules:** wrong passwords 5 per email and 100 per address in 15 min; new accounts 20 per address per hour; failed order lookups 10 per order number and 50 per address in 15 min; unknown coupon codes 40 per address in 10 min; guest orders 30 per address per hour; 3 open guest cash orders per phone. Numbers live in `src/lib/rate-limit/rules.ts` and `MAX_OPEN_GUEST_COD`. Address limits are higher than the QA plan's because phones on one mobile network can share an address.
+- **Behaviour:** counted before the work, atomically. Correct sign-ins, successful lookups, real coupon codes and refused orders don't use up tries. Emails and addresses are stored only as keyed hashes; the daily cron deletes old rows. If the counter fails, the attempt is allowed and logged.
+- **Known limits:** someone can lock an email out of password sign-in for up to 15 minutes by typing wrong passwords; signed-in customers have no open-order cap.
+- **Status:** ☑ 2026-12-22. 621 unit and 41 database tests, E2E, lint, typecheck and build pass; checked in a production build at 390 px, including direct calls to the sign-in address. Needs migration `20261222200000_rate_limits` before the code goes live. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

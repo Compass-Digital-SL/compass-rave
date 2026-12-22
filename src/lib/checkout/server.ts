@@ -7,7 +7,7 @@ import { getPlatformSettings } from "@/lib/finance/server";
 import { purchasableProductWhere } from "@/lib/subscriptions/rules";
 import { claimCouponUse, loadCoupon } from "@/lib/coupons/server";
 import type { CouponRow } from "@/lib/coupons/rules";
-import { applyCoupon, buildOrderPlan, formatOrderNumber, type CartProblem, type OrderPlan, type PricedVariant } from "./rules";
+import { MAX_OPEN_GUEST_COD, applyCoupon, buildOrderPlan, formatOrderNumber, type CartProblem, type OrderPlan, type PricedVariant } from "./rules";
 import type { CheckoutInput } from "./schemas";
 
 type Client = Pick<typeof db, "productVariant" | "order">;
@@ -88,6 +88,9 @@ export class PaymentError extends Error {}
 /** Prices or delivery fees changed since the customer saw the total (nothing written). */
 export class TotalChangedError extends Error {}
 
+/** This phone number has too many open guest cash orders (nothing written). */
+export class GuestLimitError extends Error {}
+
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 }
@@ -110,6 +113,7 @@ export type PlaceOrderInput = {
  * Prices and visibility are re-read inside the transaction; each variant's stock is decremented
  * with a conditional update (`stock >= qty`), so two buyers racing for the last unit can't both win.
  * A coupon is re-read and re-checked here too, and one use is claimed with a conditional update.
+ * Guest cash orders are capped per phone number (`GuestLimitError`), counted under a lock on that number.
  * Throws `CheckoutError` (nothing written) when any line is unavailable or short, and
  * `CouponError` when the coupon can't be used (it is never silently dropped). Stock is taken for card
  * orders too: an unpaid one is released (stock + coupon use back) on failure, cancel or expiry.
@@ -134,6 +138,19 @@ export async function placeCodOrder({ items, contact, customerId, now, couponCod
         if (expectedTotalCents !== undefined && plan.totalCents !== expectedTotalCents) throw new TotalChangedError();
         if (paymentMethod === "PAYHERE" && plan.totalCents <= 0) {
           throw new PaymentError("Nothing to pay by card for this order — choose cash on delivery.");
+        }
+
+        if (customerId === null && paymentMethod === "COD") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`guest-cod:${contact.phone}`}, 0))`;
+          const open = await tx.order.count({
+            where: {
+              customerId: null,
+              guestPhone: contact.phone,
+              paymentMethod: "COD",
+              vendorOrders: { some: { status: { in: ["PENDING", "CONFIRMED", "SHIPPED"] } } },
+            },
+          });
+          if (open >= MAX_OPEN_GUEST_COD) throw new GuestLimitError();
         }
 
         // Lock rows in a stable order to avoid deadlocks between concurrent checkouts.

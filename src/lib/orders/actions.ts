@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { recordAudit } from "@/lib/admin/audit";
@@ -12,6 +12,8 @@ import { lockOrder, onPartDelivered } from "@/lib/finance/server";
 import { notifyOrderCancelled, notifyOrderShipped } from "@/lib/notifications/notify";
 import { STATUS_LABEL, canTransition, customerCanCancel, phoneMatchesOrder, transitionData, vendorVisibleOrderWhere } from "./rules";
 import { cancelPart } from "./server";
+import { TOO_MANY, clientIp } from "@/lib/rate-limit/rules";
+import { takeAttempt } from "@/lib/rate-limit/server";
 import { cancelPartSchema, trackOrderSchema, vendorOrderUpdateSchema } from "./schemas";
 
 export type OrderActionState = { error?: string; ok?: boolean } | undefined;
@@ -141,6 +143,12 @@ export async function trackOrder(_prev: TrackOrderState, formData: FormData): Pr
   const parsed = trackOrderSchema.safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details.", values };
 
+  const attempt = await takeAttempt([
+    ["trackIp", clientIp(await headers())],
+    ["trackOrder", parsed.data.orderNumber],
+  ]);
+  if (!attempt.allowed) return { error: TOO_MANY, values };
+
   const order = await db.order.findUnique({
     where: { orderNumber: parsed.data.orderNumber },
     select: { id: true, orderNumber: true, shippingPhone: true, guestPhone: true },
@@ -150,6 +158,7 @@ export async function trackOrder(_prev: TrackOrderState, formData: FormData): Pr
     return { error: "No order matches that order number and phone number.", values };
   }
 
+  await attempt.giveBack(); // only failed lookups count
   const jar = await cookies();
   jar.set(RECENT_ORDERS_COOKIE, rememberOrder(jar.get(RECENT_ORDERS_COOKIE)?.value, order.id), RECENT_ORDERS_COOKIE_OPTIONS);
   redirect(`/orders/${order.orderNumber}`);
