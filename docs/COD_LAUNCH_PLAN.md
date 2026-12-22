@@ -81,5 +81,5 @@ Example: one item of LKR 1,000, a 10% coupon, delivery LKR 300, 5% commission, a
 1. Run `prisma migrate deploy` before promoting the code. It adds only; no existing row is changed.
 2. Every shop must set a delivery fee before it can take orders again.
 3. New orders are charged 5% from the moment the code is live. Tell shops first.
-4. Preview and Production shared one database at the 2026-12-01 audit. Separate them before testing this on Preview.
+4. Preview has no database setting (checked 2026-12-22). Give it its own database before testing there, never the Production one. Full list: launch blockers in [COD_LAUNCH_QA_REPORT.md](COD_LAUNCH_QA_REPORT.md).
 5. Orders placed before T-37 have no commission and post nothing to the ledger. Old "PAID" orders keep their status.

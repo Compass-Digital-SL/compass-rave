@@ -59,6 +59,7 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 - Launch steps: docs/LAUNCH_CHECKLIST.md (owner approval).
 
 ## Blockers / known issues
+- Launch blockers (T-37): see the list in docs/COD_LAUNCH_QA_REPORT.md; first are the missing Production settings for Cloudinary, bank details, SMS and email.
 - T-37: a shop with no delivery fee can't take orders (existing shops too, once deployed). Open owner decisions: return window, how often shops settle.
 - All `package-lock.json` download URLs point to a mirror (`repo.huaweicloud.com`); installs fail where it is blocked.
 - Cloudinary credentials needed to finish T-04 verification (owner).

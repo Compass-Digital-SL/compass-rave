@@ -49,10 +49,25 @@ The phone layout was checked at 390 px on five screens: admin finance, admin ord
 - Neon and Vercel: the migration ran on local PostgreSQL 16 only.
 - Heavy traffic. Races were tested with two requests at once.
 
-## Before launch
-1. Tell shops about the 5% commission: the earlier product decision was "no commission", and there is no page yet where shops accept the terms.
-2. Set `PLATFORM_BANK_DETAILS`, so shops know where to send commission.
-3. Every shop sets its delivery fee. **A shop without one can't take orders**, and this applies to existing shops as soon as the code goes live.
-4. Confirm the 7-day return window.
-5. Back up the Production database and run the migration **before** the new code goes live.
-6. Give Preview its own database first. The 2026-12-01 audit found that Preview and Production share one (DEF-001), so testing there would change Production records.
+## Launch blockers
+Settings checked on the Vercel project on 2026-12-22, by name only. Settings shared across the Vercel team may not show there.
+
+**Missing Production settings**
+1. `CLOUDINARY_*`: without them nobody can upload images, so new shops can't send their ID documents and products have no photos.
+2. `PLATFORM_BANK_DETAILS`: shops can't see where to pay commission or plan fees. With cards locked, bank transfer is the only way to pay.
+3. `NOTIFY_LK_*`, `RESEND_API_KEY`, `EMAIL_FROM`, then `NOTIFICATIONS_MODE=live`: without them no order SMS or email goes out.
+
+**Release steps**
+
+4. Back up the Production database and run both new migrations **before** the new code goes live.
+5. Every existing shop sets its delivery fee. **A shop without one can't take orders** once the code is live.
+6. Try the release on Preview first. Preview has no `DATABASE_URL` now, so it needs its own database (never the Production one).
+
+**Owner decisions and business checks**
+
+7. Tell shops about the 5% commission; the earlier decision was "no commission". The site has no terms, privacy or returns page yet, and shops have nowhere to accept the terms.
+8. Confirm the 7-day return window, and how often shops settle.
+
+**Open security work** (`docs/qa-fix-plan` branch): no limit on fake guest COD orders or sign-in attempts (T-25, T-26), and no password reset (T-27).
+
+Not a blocker for a COD launch: PayHere. Live cards stay locked.
