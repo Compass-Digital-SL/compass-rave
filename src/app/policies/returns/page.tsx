@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { PolicyPage, PolicySection, ToConfirm, policyLink } from "@/components/policies/policy-page";
+import { PolicyPage, PolicySection, policyLink } from "@/components/policies/policy-page";
 import { getPlatformSettings } from "@/lib/finance/server";
 
 export const metadata: Metadata = {
@@ -52,14 +52,24 @@ export default function ReturnsPage() {
             </Link>
             , choose the return or refund link for that shop, pick the items and tell us what happened.
           </li>
-          <li>The shop says yes or no, and gives the amount it will refund.</li>
+          <li>The shop answers within 2 working days. If it says yes, it gives the amount it will refund.</li>
           <li>If it says yes, you send the items back. For missing items there is nothing to send.</li>
-          <li>The shop refunds you after it gets the items.</li>
+          <li>The shop refunds you within 5 working days after it gets the items. For missing items, that is 5 working days after it says yes.</li>
           <li>If the shop says no, you can ask acyncravers.lk to review the decision.</li>
         </ol>
         <p>
-          <ToConfirm>who pays to send items back, and how quickly the shop must answer and refund</ToConfirm>
+          If the shop is late,{" "}
+          <Link href="/help" className={policyLink}>
+            contact us
+          </Link>
+          .
         </p>
+      </PolicySection>
+      <PolicySection title="Who pays to send items back">
+        <ul>
+          <li>The shop pays if the item is damaged, faulty, wrong or not as described.</li>
+          <li>You pay if you changed your mind.</li>
+        </ul>
       </PolicySection>
       <PolicySection title="How much you get back">
         <ul>

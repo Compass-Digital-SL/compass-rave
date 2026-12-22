@@ -33,7 +33,7 @@ export default function TermsPage() {
       <PolicySection title="Your account">
         <p>
           You can order as a guest. If you create an account, give correct details and keep your password to yourself. You need an account to rent, to write reviews and to open
-          a shop. <ToConfirm>minimum age to order, rent or open a shop</ToConfirm>
+          a shop. You must be 18 or older to order, rent or open a shop. If you are younger, ask a parent or guardian to order for you.
         </p>
       </PolicySection>
       <PolicySection title="Orders, prices and payment">
@@ -62,10 +62,13 @@ export default function TermsPage() {
       <PolicySection title="Rentals">
         <ul>
           <li>You send a request with your dates. The shop replies with a final price and any deposit, and the booking is confirmed only when you accept.</li>
-          <li>You can cancel until the booking is confirmed. After that, talk to the shop.</li>
+          <li>You can cancel on the booking page until the booking is confirmed. After that, message the shop to cancel.</li>
           <li>You pay the rental and any deposit to the shop. The shop settles the deposit refund with you directly.</li>
+          <li>If you cancel a confirmed booking at least 3 days before it starts, you get your full deposit back. If you cancel later, the shop may keep the deposit.</li>
+          <li>If the shop cancels a confirmed booking, it pays back everything you paid.</li>
+          <li>Look after the gear and return it on time. For each day it is late, the shop may charge the daily price.</li>
           <li>
-            Look after the gear and return it on time. <ToConfirm>rules for late, lost or damaged gear, and for cancelling a confirmed booking</ToConfirm>
+            If the gear is damaged or lost, you pay the real cost to repair or replace it. The shop must show you proof, such as photos or a bill. It takes the cost from the deposit first and gives back what is left.
           </li>
         </ul>
       </PolicySection>

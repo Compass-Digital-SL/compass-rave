@@ -242,7 +242,7 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 - **Pages:** terms, privacy, returns, delivery, prohibited items and seller terms under `/policies/`, linked from every footer. Checkout, booking and sign-up link the ones that matter there. The returns page reads the return window from the settings on each visit.
 - **Consent:** `SellerTermsAcceptance` stores shop, version and time; rows are only added. An application is refused without the current version. Existing shops see a banner and accept at `/vendor/terms`; a new `SELLER_TERMS_VERSION` asks everyone again. Not accepting doesn't block selling. Admins see it on the shop's page.
 - **Draft:** while the version starts with `draft`, every policy page says it isn't final. Steps to finish: [POLICY_REVIEW.md](POLICY_REVIEW.md).
-- **Status:** ☑ code 2026-12-22. 657 unit and 52 database tests, E2E, lint, typecheck and build pass; flow checked in a production build at 360 px. ☐ Text needs the owner and a lawyer. Needs migration `20261222240000_seller_terms_acceptance` before the code goes live. Not merged or deployed.
+- **Status:** ☑ code 2026-12-22. 657 unit and 52 database tests, E2E, lint, typecheck and build pass; flow checked in a production build at 360 px. The owner's decisions are in the text (`draft-2`). ☐ Still needs the registered business details and a lawyer. Needs migration `20261222240000_seller_terms_acceptance` before the code goes live. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

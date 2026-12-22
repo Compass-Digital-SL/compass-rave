@@ -13,7 +13,11 @@ export default function PrivacyPage() {
     <PolicyPage path="/policies/privacy" title="Privacy" intro="What we keep about you, why we keep it, and who can see it.">
       <PolicySection title="Who is responsible">
         <p>
-          <ToConfirm>registered business name, address and the person to contact about personal data</ToConfirm> decides how your data is used on acyncravers.lk.
+          <ToConfirm>registered business name and address</ToConfirm> runs acyncravers.lk and decides how your data is used. For any question about your data, contact us from the{" "}
+          <Link href="/help" className={policyLink}>
+            Help page
+          </Link>
+          .
         </p>
       </PolicySection>
       <PolicySection title="What we keep, and why">
@@ -50,7 +54,7 @@ export default function PrivacyPage() {
             <strong>Everyone</strong> sees product reviews with your first name, and a shop&apos;s name and the contact number it chose to publish.
           </li>
           <li>
-            <strong>Companies that run parts of the site for us:</strong> Vercel (website), our database host, Cloudinary (pictures and documents), Notify.lk (SMS), Resend (email), Google (only if you sign in with it) and PayHere (only if you pay by card). <ToConfirm>which of them are in use at launch, and in which countries they keep data</ToConfirm>
+            <strong>Companies that run parts of the site for us:</strong> Vercel (website) and Neon (database), both in Singapore, Cloudinary (pictures and documents), Notify.lk (SMS), Resend (email), Google (only if you sign in with it) and PayHere (only if you pay by card). <ToConfirm>in which countries Cloudinary, Notify.lk, Resend, Google and PayHere keep data</ToConfirm>
           </li>
         </ul>
         <p>We don&apos;t sell your data.</p>
@@ -65,9 +69,20 @@ export default function PrivacyPage() {
         <p>We don&apos;t use advertising or tracking cookies.</p>
       </PolicySection>
       <PolicySection title="How long we keep it">
-        <p>
-          We keep order and money records because we need them for returns, accounts and tax. <ToConfirm>how long orders, accounts, shop documents and rejected applications are kept</ToConfirm>
-        </p>
+        <ul>
+          <li>
+            <strong>Orders, bookings and money records:</strong> 6 years, because we need them for returns, accounts and tax. <ToConfirm>that 6 years is the right period</ToConfirm>
+          </li>
+          <li>
+            <strong>Accounts:</strong> until you ask us to delete yours.
+          </li>
+          <li>
+            <strong>Shop documents, such as NIC photos:</strong> until 1 year after the shop closes.
+          </li>
+          <li>
+            <strong>Shop applications we turned down:</strong> 6 months.
+          </li>
+        </ul>
       </PolicySection>
       <PolicySection title="Your choices">
         <p>

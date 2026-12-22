@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PolicyPage, PolicySection, ToConfirm, policyLink } from "@/components/policies/policy-page";
+import { PolicyPage, PolicySection, policyLink } from "@/components/policies/policy-page";
 
 export const metadata: Metadata = {
   title: "Delivery",
@@ -20,7 +20,7 @@ export default function DeliveryPage() {
       </PolicySection>
       <PolicySection title="When it arrives">
         <p>
-          The shop confirms your order, then sends it. If you order from several shops, the parcels can come on different days. <ToConfirm>how soon a shop must send an order, and usual delivery times</ToConfirm>
+          The shop must confirm your order within 1 working day and send it within 3 working days, both counted from when you order. After that, the time depends on the courier and your district. If you order from several shops, the parcels can come on different days.
         </p>
         <p>Need it for an event? Ask the shop before you order.</p>
       </PolicySection>

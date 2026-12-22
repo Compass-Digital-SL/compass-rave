@@ -65,7 +65,7 @@ Settings checked on the Vercel project on 2026-12-22, by name only. Settings sha
 
 **Owner decisions and business checks**
 
-7. Tell shops about the 5% commission; the earlier decision was "no commission". The policy pages and shop consent are built, but the text is a **draft**: finish [POLICY_REVIEW.md](POLICY_REVIEW.md) with a lawyer before going live.
+7. Tell shops about the 5% commission; the earlier decision was "no commission". The policy pages and shop consent are built, but the text is a **draft**: finish [POLICY_REVIEW.md](POLICY_REVIEW.md) with a lawyer before going live. The business must be registered first, so its name and address can be shown.
 8. Confirm the 7-day return window, and how often shops settle.
 
 **Open security work** (`docs/qa-fix-plan` branch): limits on guest COD orders and sign-in attempts (T-25, T-26) and password reset (T-27) are now built on this branch. Password reset needs live email (item 3).

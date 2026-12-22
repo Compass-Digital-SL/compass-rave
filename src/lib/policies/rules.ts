@@ -13,7 +13,7 @@ export const POLICIES = [
  * to accept again. Use the date the text takes effect ("2027-01-15"). While it starts with "draft", every policy page
  * says it isn't final; before changing that, clear all `<ToConfirm>` notes (a test checks this).
  */
-export const SELLER_TERMS_VERSION: string = "draft-1";
+export const SELLER_TERMS_VERSION: string = "draft-2";
 
 export const POLICIES_ARE_DRAFT = SELLER_TERMS_VERSION.startsWith("draft");
 
