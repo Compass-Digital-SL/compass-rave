@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { partTotalCents } from "@/lib/orders/rules";
 import { graceEnd } from "@/lib/subscriptions/rules";
-import { sendEmail, sendSms } from "./adapters";
+import { notificationMode, sendEmail, sendSms } from "./adapters";
 import {
   bookingCancelledVendor,
   bookingCompletedCustomer,
@@ -17,6 +17,8 @@ import {
   orderPlacedCustomer,
   orderPlacedVendor,
   orderShipped,
+  passwordChanged,
+  passwordReset,
   returnRequestedVendor,
   returnUpdatedCustomer,
   subscriptionDue,
@@ -195,6 +197,21 @@ export function notifyReturn(requestId: string, event: "requested" | "approved" 
     if (event === "requested") return [returnRequestedVendor(notice, vendor.user)];
     return [returnUpdatedCustomer(notice, event, { phone: order.shippingPhone, email: order.guestEmail ?? order.customer?.email })];
   });
+}
+
+/**
+ * Password reset link. Test mode prints emails to the server log; on a deployed site anyone who can read the log
+ * could then take over the account, so there the link is not printed and nothing is sent.
+ */
+export function notifyPasswordReset(email: string, token: string, minutes: number) {
+  return safely("password-reset", async () => {
+    if (process.env.VERCEL && notificationMode() !== "live") throw new Error("not sent: NOTIFICATIONS_MODE is not live.");
+    return [passwordReset({ token, minutes }, email)];
+  });
+}
+
+export function notifyPasswordChanged(email: string) {
+  return safely("password-changed", async () => [passwordChanged(email)]);
 }
 
 /** Admin approved or rejected a vendor application (sent according to its current status). */

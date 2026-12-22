@@ -88,16 +88,18 @@ enum CodCollector {
 // ---------- Users ----------
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  emailVerified DateTime?
-  phone         String?   @unique
-  image         String?
-  passwordHash  String?
-  role          Role      @default(CUSTOMER)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  name           String?
+  email          String?   @unique
+  emailVerified  DateTime?
+  phone          String?   @unique
+  image          String?
+  passwordHash   String?
+  /// Raised by a password reset: sessions signed in with an older number stop working (T-27).
+  sessionVersion Int       @default(0)
+  role           Role      @default(CUSTOMER)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   accounts                     Account[]
   sessions                     Session[]

@@ -33,8 +33,9 @@
 | T-38 | PayHere marketplace payments | T-37, PayHere's written answers, owner | L | ⛔ |
 | T-25 | Limits on sign-in, sign-up, order lookup, coupon tries and guest orders | T-37 | M | ☑ on branch, awaiting review |
 | T-26 | At most 3 open guest cash orders per phone | T-25 | S | ☑ on branch, awaiting review |
+| T-27 | Password reset by email; ends older sessions | T-25 | M | ☑ on branch, awaiting review; real email unverified |
 
-T-23–T-36 are the QA fix tasks (T-25 and T-26 are built); details on branch `docs/qa-fix-plan`.
+T-23–T-36 are the QA fix tasks (T-25, T-26 and T-27 are built); details on branch `docs/qa-fix-plan`.
 
 Order: Phase 1 = T-01 → T-15 (T-04 can run any time after T-01; T-07 needs a PayHere sandbox account). Phase 2 = T-16–T-19 (independent of each other). Phase 3 = T-20 → T-21; T-22 independent.
 Status: ☐ todo · ◐ in progress / partial · ⛔ blocked · ☑ completed (verified) · ✖ dropped — add "uncommitted" or the commit hash in Notes
@@ -209,6 +210,12 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 - **Behaviour:** counted before the work, atomically. Correct sign-ins, successful lookups, real coupon codes and refused orders don't use up tries. Emails and addresses are stored only as keyed hashes; the daily cron deletes old rows. If the counter fails, the attempt is allowed and logged.
 - **Known limits:** someone can lock an email out of password sign-in for up to 15 minutes by typing wrong passwords; signed-in customers have no open-order cap.
 - **Status:** ☑ 2026-12-22. 621 unit and 41 database tests, E2E, lint, typecheck and build pass; checked in a production build at 390 px, including direct calls to the sign-in address. Needs migration `20261222200000_rate_limits` before the code goes live. Not merged or deployed.
+
+### T-27 — Password reset
+- **Behaviour:** `/forgot-password` gives the same answer for every email. The link works once for 30 minutes, a new link replaces the old one, and only its hash is stored. Saving a new password signs the account out everywhere (`User.sessionVersion`, checked in `getCurrentUser`), lifts its sign-in limit and emails the owner. Google-only accounts can set a password this way too.
+- **Limits:** 5 requests per email and 30 per address per hour.
+- **Safety:** on Vercel, reset links are never sent or logged unless `NOTIFICATIONS_MODE=live`, because test mode prints emails to the log.
+- **Status:** ☑ 2026-12-22. 627 unit and 46 database tests, E2E, lint, typecheck and build pass; full flow checked in a production build at 360 px. **Not verified:** a real email (needs `RESEND_API_KEY`, `EMAIL_FROM`, `NOTIFICATIONS_MODE=live`; links use `NEXT_PUBLIC_SITE_URL`). Needs migration `20261222220000_session_version` before the code goes live: without it nobody can sign in. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

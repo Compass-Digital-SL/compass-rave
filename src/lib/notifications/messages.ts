@@ -178,6 +178,31 @@ export function returnUpdatedCustomer(r: ReturnNotice, event: "approved" | "reje
   });
 }
 
+/** Email only: a reset link must never go by SMS, where it can show on a locked phone. */
+export function passwordReset(o: { token: string; minutes: number }, email: string, base = siteUrl()): Outbound | null {
+  return toRecipient({ email }, "", {
+    subject: "Choose a new password",
+    body: [
+      `Someone asked to reset the password for your ${BRAND} account.`,
+      "",
+      `Choose a new password: ${base}/reset-password?token=${o.token}`,
+      "",
+      `The link works once, for ${o.minutes} minutes. If you didn't ask for it, ignore this email: your password stays the same.`,
+    ],
+  });
+}
+
+export function passwordChanged(email: string, base = siteUrl()): Outbound | null {
+  return toRecipient({ email }, "", {
+    subject: "Your password was changed",
+    body: [
+      `The password for your ${BRAND} account was just changed, and all devices were signed out.`,
+      "",
+      `If this wasn't you, reset it now: ${base}/forgot-password`,
+    ],
+  });
+}
+
 export function vendorApproved(o: { shopName: string }, contact: Contact, base = siteUrl()): Outbound | null {
   const link = `${base}/become-a-vendor`;
   return toRecipient(contact, `${BRAND}: your shop ${o.shopName} is approved! Pick a plan to start selling: ${link}`, {

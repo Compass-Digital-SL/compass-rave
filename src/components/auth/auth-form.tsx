@@ -16,7 +16,8 @@ import {
 type Mode = "sign-in" | "sign-up";
 
 export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: boolean }) {
-  const callbackUrl = useSearchParams().get("callbackUrl") ?? "/";
+  const params = useSearchParams();
+  const callbackUrl = params.get("callbackUrl") ?? "/";
   const action = mode === "sign-in" ? signInWithPassword : signUpWithPassword;
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(action, undefined);
   const otherHref = `/${mode === "sign-in" ? "sign-up" : "sign-in"}${
@@ -25,6 +26,11 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
 
   return (
     <div className="space-y-6">
+      {mode === "sign-in" && params.get("reset") === "done" && (
+        <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
+          Your password is changed. Sign in with the new one.
+        </p>
+      )}
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         {mode === "sign-up" && (
@@ -38,7 +44,14 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled: b
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="password">Password</Label>
+            {mode === "sign-in" && (
+              <Link href="/forgot-password" className="text-sm text-neon-cyan hover:underline">
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <Input
             id="password"
             name="password"

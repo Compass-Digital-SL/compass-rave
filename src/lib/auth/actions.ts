@@ -1,15 +1,19 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { AuthError } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
+import { notifyPasswordChanged } from "@/lib/notifications/notify";
 import { TOO_MANY, clientIp } from "@/lib/rate-limit/rules";
 import { takeAttempt } from "@/lib/rate-limit/server";
 import { TooManySignIns } from "./credentials";
 import { hashPassword } from "./password";
+import { resetPasswordWithToken, sendPasswordReset } from "./password-reset";
 import { safeCallbackUrl } from "./roles";
-import { signInSchema, signUpSchema } from "./schemas";
+import { resetPasswordSchema, resetRequestSchema, signInSchema, signUpSchema } from "./schemas";
 
 export type AuthFormState = { error?: string } | undefined;
 
@@ -57,6 +61,39 @@ export async function signUpWithPassword(
     data: { name, email, passwordHash: await hashPassword(password), role: "CUSTOMER" },
   });
   return passwordSignIn(email, password, formData.get("callbackUrl"));
+}
+
+export type ResetRequestState = { sent?: boolean; email?: string; error?: string } | undefined;
+
+/** "Forgot password": the answer never shows whether the email has an account. */
+export async function requestPasswordReset(_prev: ResetRequestState, formData: FormData): Promise<ResetRequestState> {
+  const parsed = resetRequestSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
+  const { email } = parsed.data;
+  const attempt = await takeAttempt([
+    ["resetIp", clientIp(await headers())],
+    ["resetEmail", email],
+  ]);
+  if (!attempt.allowed) return { error: "Too many reset requests. Check your inbox for the last link, or try again in an hour.", email };
+  after(() => sendPasswordReset(email));
+  return { sent: true, email };
+}
+
+export type ResetState = { error?: string; expired?: boolean } | undefined;
+
+/** New password from an emailed link; then sign in with it. */
+export async function resetPassword(_prev: ResetState, formData: FormData): Promise<ResetState> {
+  const parsed = resetPasswordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your new password." };
+  const attempt = await takeAttempt([["resetTokenIp", clientIp(await headers())]]);
+  if (!attempt.allowed) return { error: TOO_MANY };
+  const email = await resetPasswordWithToken(parsed.data.token, parsed.data.password);
+  if (!email) {
+    return { error: "This link has expired or was already used.", expired: true };
+  }
+  await attempt.giveBack();
+  after(() => notifyPasswordChanged(email));
+  redirect("/sign-in?reset=done");
 }
 
 export async function signInWithGoogle(formData: FormData) {

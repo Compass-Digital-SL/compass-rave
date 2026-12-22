@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("./adapters", () => ({ sendSms: vi.fn(), sendEmail: vi.fn() }));
+vi.mock("./adapters", () => ({ sendSms: vi.fn(), sendEmail: vi.fn(), notificationMode: () => (process.env.NOTIFICATIONS_MODE === "live" ? "live" : "test") }));
 vi.mock("@/lib/db", () => ({
   db: {
     order: { findUnique: vi.fn() },
@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({
 const { sendSms, sendEmail } = await import("./adapters");
 const { formatOrderDate } = await import("@/lib/orders/rules");
 const { db } = await import("@/lib/db");
-const { deliver, notifyBooking, notifyOrderPlaced, notifyOrderShipped, notifySubscriptionChanges, notifyVendorReviewed } = await import("./notify");
+const { deliver, notifyBooking, notifyOrderPlaced, notifyOrderShipped, notifyPasswordReset, notifySubscriptionChanges, notifyVendorReviewed } = await import("./notify");
 
 const smsTo = () => vi.mocked(sendSms).mock.calls.map((c) => c[0].to);
 const emailTo = () => vi.mocked(sendEmail).mock.calls.map((c) => c[0].to);
@@ -189,5 +189,26 @@ describe("notifyBooking", () => {
   it("does nothing for an unknown booking", async () => {
     vi.mocked(db.rentalBooking.findUnique).mockResolvedValue(null);
     expect(await notifyBooking("x", "declined")).toEqual({ sent: 0, failed: 0 });
+  });
+});
+
+describe("notifyPasswordReset", () => {
+  it("emails the link, but never in test mode on a deployed site (the log would show it)", async () => {
+    vi.stubEnv("NOTIFICATIONS_MODE", "test");
+    vi.stubEnv("VERCEL", "");
+    await notifyPasswordReset("a@x.lk", "secret-token", 30);
+    expect(vi.mocked(sendEmail).mock.calls[0][0]).toMatchObject({ to: "a@x.lk", text: expect.stringMatching(/reset-password\?token=secret-token[\s\S]*30 minutes/) });
+    expect(sendSms).not.toHaveBeenCalled();
+
+    vi.mocked(sendEmail).mockClear();
+    vi.stubEnv("VERCEL", "1");
+    await notifyPasswordReset("a@x.lk", "secret-token", 30);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("secret-token");
+
+    vi.stubEnv("NOTIFICATIONS_MODE", "live");
+    await notifyPasswordReset("a@x.lk", "secret-token", 30);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 });
