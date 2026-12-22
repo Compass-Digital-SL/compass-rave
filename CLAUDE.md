@@ -20,6 +20,7 @@ Package manager: npm.
 |---|---|
 | Dev | `npm run dev` (http://localhost:3000) |
 | Test (all / targeted) | `npm test` / `npx vitest run <path>` |
+| DB tests (real Postgres, wipes the local `acyncravers_test` DB) | `npm run test:db` |
 | E2E (own dev server :3100, wipes the `acyncravers_e2e` DB) | `npm run test:e2e` |
 | Lint / typecheck | `npm run lint` / `npm run typecheck` |
 | Build | `npm run build` |
@@ -28,6 +29,7 @@ Package manager: npm.
 
 ## Conventions
 - Money: LKR stored as integer cents; format only in the UI.
+- Shop money (commission, COD cash, payouts, refunds) changes only through `src/lib/finance/` and `src/lib/returns/`; the ledger is append-only. Never assume the platform holds COD cash.
 - Checkout creates one `Order` + one `VendorOrder` per vendor.
 - Roles `CUSTOMER | VENDOR | ADMIN`; check role and ownership on the server for every vendor/admin action — never trust client input. Use `requireRole`/`requireUser` from `@/lib/auth/guards` in every protected page, server action and route handler (`src/proxy.ts` is only an optimistic redirect). Protected prefixes live in `src/lib/auth/roles.ts`.
 - Session reads (`auth()`, guards) are request-time: render them inside `<Suspense>`.
@@ -38,6 +40,7 @@ Package manager: npm.
 ## Restrictions
 - Never commit secrets; keep them in `.env` (gitignored), document keys in `.env.example`.
 - Verify PayHere webhook signatures (`md5sig`) before changing any payment/subscription state.
+- Live card checkout stays locked (`LIVE_CARD_PAYMENTS_APPROVED`) until PayHere confirms a marketplace model (docs/PAYHERE_MARKETPLACE_QUESTIONS.md).
 - Use PayHere sandbox and test SMS until the owner approves live keys.
 
 ## Git & deployment

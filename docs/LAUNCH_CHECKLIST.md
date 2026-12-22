@@ -36,7 +36,8 @@
 | `NOTIFICATIONS_MODE` | `test` until the owner approves, then `live` |
 | `NOTIFY_LK_USER_ID` / `NOTIFY_LK_API_KEY` / `NOTIFY_LK_SENDER_ID` | Notify.lk |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Resend, sender on the verified domain |
-| `PAYHERE_MODE` | `sandbox` until the owner approves live keys, then `live` |
+| `PAYHERE_MODE` | `sandbox`. Live card checkout is also locked in code (`LIVE_CARD_PAYMENTS_APPROVED`) until T-38 |
+| `PAYHERE_SANDBOX_CHECKOUT` | leave unset; `true` shows sandbox card checkout on dev/Preview only, never on Production |
 | `PAYHERE_MERCHANT_ID` / `PAYHERE_MERCHANT_SECRET` | merchant secret issued **for the acyncravers.lk domain** |
 | `PAYHERE_NOTIFY_URL` | leave empty (defaults to `NEXT_PUBLIC_SITE_URL/api/payhere/notify`) |
 | `PAYHERE_APP_ID` / `PAYHERE_APP_SECRET` | Business App with Subscription Manager permission |
@@ -60,11 +61,13 @@
 - [ ] Home, `/shop`, a product page and `/events` load; no errors in Vercel logs.
 - [ ] Sign up, apply as a vendor with a real NIC photo upload, approve as admin.
 - [ ] Bank-slip subscribe → verify → shop visible; add a product with images.
+- [ ] Migrations `cod_accounting` and `commission_default_platform_coupons` applied before the new code (back up first); Preview has its own database.
+- [ ] Shops told about the 5% commission; commission rate and return window checked at `/admin/finance`; `PLATFORM_BANK_DETAILS` set; every shop has a delivery fee at `/vendor/delivery`.
 - [ ] Guest COD order → vendor confirms + ships → tracking shows on `/orders/<no>`; notification log lines (or real SMS/email once live).
-- [ ] PayHere sandbox card order and card subscription (notify reaches the domain).
+- [ ] On Preview with `PAYHERE_SANDBOX_CHECKOUT=true`: PayHere sandbox card order and card subscription (notify reaches the domain).
 - [ ] `curl -H "Authorization: Bearer $CRON_SECRET" https://acyncravers.lk/api/cron/subscriptions` → 200.
 
 ## 6. Go live
-- [ ] Owner approves live PayHere keys → `PAYHERE_MODE=live` + live merchant ID/secret; one real low-value payment, then refund it in PayHere.
+- [ ] Not for the COD launch: after T-38 ([PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md) section 5), owner approves live PayHere keys → `PAYHERE_MODE=live` + live merchant ID/secret; one real low-value payment, then refund it in PayHere.
 - [ ] Owner approves live notifications → `NOTIFICATIONS_MODE=live`; send one order to your own phone/email.
 - [ ] Remove or replace any test data (test vendors/orders) in the production DB.

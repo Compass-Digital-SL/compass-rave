@@ -7,13 +7,21 @@ import { CheckCircle2 } from "lucide-react";
 import { OrderTotals } from "@/components/cart/cart-lines";
 import { CartSkeleton } from "@/components/cart/cart-view";
 import { OrderProgress } from "@/components/orders/order-progress";
+import { ReturnSummary, returnSummarySelect } from "@/components/returns/return-summary";
+import { NoteField, TextField } from "@/components/finance/field";
+import { ActionForm } from "@/components/ui/action-form";
 import { UnpaidOrderActions } from "@/components/orders/unpaid-order-actions";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { canResumePayment } from "@/lib/checkout/payhere";
 import { RECENT_ORDERS_COOKIE, canViewOrder, parseRecentOrders } from "@/lib/checkout/recent-orders";
 import { db } from "@/lib/db";
-import { STATUS_LABEL, STATUS_TONE, partTotalCents, payableTotals } from "@/lib/orders/rules";
+import { getPlatformSettings } from "@/lib/finance/server";
+import { cancelMyOrderPart } from "@/lib/orders/actions";
+import { STATUS_LABEL, STATUS_TONE, customerCanCancel, partTotalCents, payableTotals } from "@/lib/orders/rules";
+import { escalateReturn, withdrawReturn } from "@/lib/returns/actions";
+import { canRequestReturn, claimedUnits } from "@/lib/returns/rules";
+import { requestNow } from "@/lib/storefront/queries";
 import { formatLkr } from "@/lib/subscriptions/rules";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +76,10 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
           shippedAt: true,
           deliveredAt: true,
           cancelledAt: true,
+          cancelledBy: true,
+          cancelReason: true,
+          commissionBps: true,
+          returnRequests: { orderBy: { createdAt: "desc" }, select: returnSummarySelect },
           subtotalCents: true,
           shippingCents: true,
           discountCents: true,
@@ -83,6 +95,7 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
   const viewer = { userId: user?.id ?? null, recentOrderIds: parseRecentOrders(jar.get(RECENT_ORDERS_COOKIE)?.value) };
   if (!order || !canViewOrder(order, viewer)) notFound();
 
+  const [now, { returnWindowDays }] = await Promise.all([requestNow(), getPlatformSettings()]);
   const payable = payableTotals(order, order.vendorOrders); // cancelled shop parts aren't collected
   const address = [order.shippingLine1, order.shippingLine2, order.shippingCity, order.shippingDistrict, order.shippingPostal]
     .filter(Boolean)
@@ -96,7 +109,14 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
   let intro: React.ReactNode;
   if (!card) {
     if (placed === "1") heading = "Thank you — order placed";
-    intro = <>Order {number}. Pay cash on delivery; {delivery}</>;
+    if (order.vendorOrders.every((vo) => vo.status === "CANCELLED")) {
+      heading = "Order cancelled";
+      intro = <>Order {number} was cancelled. There is nothing to pay.</>;
+    } else if (order.vendorOrders.every((vo) => vo.status === "CANCELLED" || vo.status === "DELIVERED")) {
+      intro = <>Order {number} was delivered.</>;
+    } else {
+      intro = <>Order {number}. Pay cash on delivery; {delivery}</>;
+    }
   } else if (order.paymentStatus === "PAID" && order.vendorOrders.every((vo) => vo.status === "CANCELLED")) {
     // e.g. paid on PayHere after the unpaid hold ran out and the order was released
     heading = "Order cancelled";
@@ -117,7 +137,11 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
     intro = <>Order {number} is saved but not paid. Its items are held for you for about an hour — pay now, or cancel it.</>;
   }
   const paymentLabel = !card
-    ? "Cash on delivery"
+    ? order.paymentStatus === "REFUNDED"
+      ? "Cash on delivery · refunded"
+      : order.paymentStatus === "PAID"
+        ? "Cash on delivery · paid"
+        : "Cash on delivery"
     : order.paymentStatus === "PAID"
       ? "Paid by card · PayHere"
       : order.paymentStatus === "REFUNDED"
@@ -126,7 +150,7 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
           ? "Card · not paid"
           : "Card · awaiting payment";
   const cancelledNote = !card
-    ? "Cancelled by the shop — nothing to pay"
+    ? "Cancelled — nothing to pay"
     : order.paymentStatus === "PAID"
       ? "Cancelled — we'll arrange your refund"
       : "Cancelled — nothing charged";
@@ -184,10 +208,55 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
           </p>
           {vo.discountCents > 0 && vo.status !== "CANCELLED" && (
             <p className="flex justify-between px-4 pb-3 text-sm">
-              <span className="text-muted-foreground">Coupon · pay this shop {formatLkr(partTotalCents(vo))}</span>
+              <span className="text-muted-foreground">Coupon</span>
               <span className="shrink-0 tabular-nums text-neon-lime">−{formatLkr(vo.discountCents)}</span>
             </p>
           )}
+          {vo.commissionBps !== null && vo.status !== "CANCELLED" && (
+            <>
+              <p className="flex justify-between px-4 pb-3 text-sm">
+                <span className="text-muted-foreground">Delivery</span>
+                <span className="shrink-0 tabular-nums">{vo.shippingCents === 0 ? "Free" : formatLkr(vo.shippingCents)}</span>
+              </p>
+              <p className="flex justify-between px-4 pb-3 text-sm font-medium">
+                <span>{card ? "Total for this shop" : "Cash for this shop"}</span>
+                <span className="shrink-0 tabular-nums">{formatLkr(partTotalCents(vo))}</span>
+              </p>
+            </>
+          )}
+          {!card && customerCanCancel(vo.status) && (
+            <details className="border-t border-border px-4 py-3 text-sm">
+              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Cancel items from {vo.vendor.shopName}</summary>
+              <ActionForm action={cancelMyOrderPart} submit="Cancel these items" variant="outline" className="mt-3" confirm="Cancel these items? This can't be undone.">
+                <input type="hidden" name="id" value={vo.id} />
+                <TextField id={`reason-${vo.id}`} name="reason" label="Reason (optional)" maxLength={300} />
+              </ActionForm>
+            </details>
+          )}
+          {vo.returnRequests.map((r) => (
+            <div key={r.id} className="flex flex-col gap-3 border-t border-border px-4 py-3">
+              <ReturnSummary request={r} />
+              {r.status === "REQUESTED" && (
+                <ActionForm action={withdrawReturn} submit="Withdraw request" variant="outline">
+                  <input type="hidden" name="id" value={r.id} />
+                </ActionForm>
+              )}
+              {r.status === "REJECTED" && !r.escalatedAt && (
+                <ActionForm action={escalateReturn} submit="Ask acyncravers.lk to review" variant="outline">
+                  <input type="hidden" name="id" value={r.id} />
+                  <NoteField id={`escalate-${r.id}`} name="note" label="Why do you disagree?" required minLength={10} maxLength={300} />
+                </ActionForm>
+              )}
+            </div>
+          ))}
+          {canRequestReturn({ ...vo, paymentMethod: order.paymentMethod }, returnWindowDays, now) &&
+            vo.items.some((i) => i.quantity > (claimedUnits(vo.returnRequests).get(i.id) ?? 0)) && (
+              <p className="border-t border-border px-4 py-3 text-sm">
+                <Link href={`/orders/${order.orderNumber}/return/${vo.id}`} className="text-neon-cyan hover:underline">
+                  Something wrong? Return items or ask for a refund →
+                </Link>
+              </p>
+            )}
         </section>
       ))}
 
@@ -200,7 +269,7 @@ async function Order({ params, searchParams }: Pick<PageProps<"/orders/[orderNum
         </section>
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="mb-3 font-heading text-base font-semibold">Payment · {paymentLabel}</h2>
-          <OrderTotals {...payable} couponCode={order.couponCode} />
+          <OrderTotals {...payable} couponCode={order.couponCode} shippingUnknown={order.vendorOrders.every((vo) => vo.commissionBps === null)} />
         </section>
       </div>
 

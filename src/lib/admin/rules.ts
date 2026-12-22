@@ -1,5 +1,3 @@
-import type { OrderPaymentMethod, PaymentStatus, VendorOrderStatus } from "@/generated/prisma/enums";
-
 /** Audited admin actions → human label (T-14). Keys are stored in `AdminAuditLog.action`. */
 export const AUDIT_ACTIONS = {
   "vendor.approve": "Approved vendor",
@@ -15,6 +13,17 @@ export const AUDIT_ACTIONS = {
   "product.hide": "Hid product",
   "product.unhide": "Unhid product",
   "order.markPaid": "Marked COD order paid",
+  "order.cancelPart": "Cancelled shop order",
+  "order.cash": "Recorded COD cash",
+  "return.approve": "Approved return",
+  "return.reject": "Rejected return",
+  "return.receive": "Marked return received",
+  "return.refund": "Recorded refund",
+  "finance.settings": "Changed marketplace settings",
+  "finance.vendorRate": "Changed shop commission",
+  "finance.payout": "Recorded payout",
+  "finance.vendorPayment": "Recorded payment from shop",
+  "finance.adjustment": "Adjusted shop balance",
   "review.hide": "Hid review",
   "review.unhide": "Unhid review",
   "coupon.create": "Created coupon",
@@ -66,28 +75,15 @@ export function auditTargetHref(targetType: string, targetId: string, orderNumbe
       return "/admin/events";
     case "SubscriptionPayment":
       return "/admin/subscriptions?status=VERIFIED";
+    case "VendorAccount":
+      return `/admin/finance/${targetId}`;
+    case "ReturnRequest":
+      return `/admin/returns/${targetId}`;
+    case "PlatformSettings":
+      return "/admin/finance";
     default:
       return null;
   }
-}
-
-const FINAL: readonly VendorOrderStatus[] = ["DELIVERED", "CANCELLED"];
-
-/**
- * COD collection: an order can be marked PAID once every shop part is final (delivered or
- * cancelled) and at least one was delivered — i.e. the customer has paid on delivery.
- */
-export function codPaidGate(
-  order: { paymentMethod: OrderPaymentMethod; paymentStatus: PaymentStatus },
-  parts: { status: VendorOrderStatus }[],
-): { ok: true } | { ok: false; error: string } {
-  if (order.paymentMethod !== "COD") return { ok: false, error: "Only cash-on-delivery orders are marked paid here." };
-  if (order.paymentStatus !== "PENDING") return { ok: false, error: "This order's payment is already recorded." };
-  if (!parts.some((p) => p.status === "DELIVERED")) return { ok: false, error: "Nothing has been delivered yet." };
-  if (!parts.every((p) => FINAL.includes(p.status))) {
-    return { ok: false, error: "Wait until every shop has delivered or cancelled its part." };
-  }
-  return { ok: true };
 }
 
 /**

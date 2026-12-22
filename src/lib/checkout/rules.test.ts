@@ -14,7 +14,7 @@ function variant(id: string, vendor: string, patch: Partial<PricedVariant> = {},
       slug: `product-${id}`,
       priceCents: base,
       imageUrl: null,
-      vendor: { id: vendor, shopName: `Shop ${vendor}`, slug: `shop-${vendor}` },
+      vendor: { id: vendor, shopName: `Shop ${vendor}`, slug: `shop-${vendor}`, deliveryFeeCents: 0, freeDeliveryOverCents: null, deliveryRates: [] },
     },
     ...patch,
   };
@@ -98,5 +98,30 @@ describe("formatOrderNumber", () => {
     const n = formatOrderNumber(new Date("2026-11-25T10:00:00Z"), new Uint8Array([0, 1, 2, 31, 32, 255]));
     expect(n).toBe("ACR-261125-234Z2Z");
     expect(n).toMatch(/^ACR-\d{6}-[2-9A-HJ-NP-Z]{6}$/);
+  });
+});
+
+describe("buildOrderPlan — delivery fees", () => {
+  const withFee = (id: string, vendor: string, fee: number | null) => {
+    const v = variant(id, vendor);
+    v.product.vendor = { ...v.product.vendor, deliveryFeeCents: fee, deliveryRates: [{ district: "Jaffna", feeCents: 700_00 }] };
+    return v;
+  };
+  const cart = [
+    { variantId: "a", quantity: 1 },
+    { variantId: "b", quantity: 1 },
+  ];
+
+  it("charges each shop's own fee for the district", () => {
+    const plan = buildOrderPlan(cart, [withFee("a", "v1", 300_00), withFee("b", "v2", 0)], "Jaffna");
+    expect(plan.vendors.map((g) => g.shippingCents)).toEqual([700_00, 700_00]);
+    expect(plan).toMatchObject({ shippingCents: 1400_00, totalCents: 3400_00, shippingEstimated: false });
+    expect(buildOrderPlan(cart, [withFee("a", "v1", 300_00), withFee("b", "v2", 0)])).toMatchObject({ shippingCents: 300_00, shippingEstimated: true });
+  });
+
+  it("refuses a shop without a delivery fee", () => {
+    const plan = buildOrderPlan(cart, [withFee("a", "v1", 300_00), withFee("b", "v2", null)], "Galle");
+    expect(plan.problems).toEqual([{ variantId: "b", kind: "no-delivery", shopName: "Shop v2" }]);
+    expect(problemMessage(plan.problems)).toMatch(/Shop v2 hasn't set its delivery fee/);
   });
 });

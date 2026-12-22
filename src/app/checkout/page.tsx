@@ -4,7 +4,7 @@ import { CheckoutForm, type CheckoutDefaults } from "@/components/cart/checkout-
 import { CartSkeleton } from "@/components/cart/cart-view";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { getPayhereConfig } from "@/lib/payhere/config";
+import { getCardCheckoutConfig } from "@/lib/payhere/config";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -42,5 +42,5 @@ async function Checkout() {
     };
   }
   // Card option only once PayHere merchant ID/secret are set.
-  return <CheckoutForm defaults={defaults} signedIn={user !== null} cardAvailable={getPayhereConfig() !== null} />;
+  return <CheckoutForm defaults={defaults} signedIn={user !== null} cardAvailable={getCardCheckoutConfig() !== null} />;
 }

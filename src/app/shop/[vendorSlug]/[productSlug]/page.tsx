@@ -8,6 +8,7 @@ import { DemoBadge } from "@/components/storefront/demo-notice";
 import { ProductGallery } from "@/components/storefront/product-gallery";
 import { VariantPicker } from "@/components/storefront/variant-picker";
 import { SaveToWishlist } from "@/components/wishlist/save-to-wishlist";
+import { deliveryText } from "@/lib/delivery/rules";
 import { metaDescription, priceRange } from "@/lib/storefront/catalog";
 import { formatRating, reviewCountLabel, type RatingSummary } from "@/lib/reviews/rules";
 import { getProductRating, getVisibleProduct, type ProductPageData } from "@/lib/storefront/queries";
@@ -86,6 +87,7 @@ async function Product({ params }: Pick<Props, "params">) {
             )}
           </div>
           <VariantPicker basePriceCents={product.priceCents} variants={product.variants} demo={product.vendor.isDemo} />
+          {!product.vendor.isDemo && <p className="text-sm text-muted-foreground">{deliveryText(product.vendor)}</p>}
           <Suspense fallback={<div className="h-8 w-44 animate-pulse rounded-md bg-card" aria-hidden />}>
             <SaveToWishlist productId={product.id} productPath={productPath} />
           </Suspense>

@@ -34,6 +34,7 @@ export type OrderLine = { productName: string; variantLabel: string | null; quan
 export type OrderPlacedCustomer = {
   orderNumber: string;
   totalCents: number;
+  shippingCents?: number;
   shops: { shopName: string; lines: OrderLine[] }[];
   /** Paid up front through PayHere (sent once the payment is confirmed) instead of cash on delivery. */
   paidByCard?: boolean;
@@ -57,6 +58,7 @@ export function orderPlacedCustomer(o: OrderPlacedCustomer, contact: Contact, ba
         "",
         ...lines,
         "",
+        ...(o.shippingCents ? [`Delivery: ${formatLkr(o.shippingCents)}`] : []),
         `Total: ${formatLkr(o.totalCents)} — ${o.paidByCard ? "paid by card (PayHere)" : "pay cash on delivery"}.`,
         o.shops.length > 1 ? `Each shop ships its part separately.` : `The shop will confirm and ship your order.`,
         "",
@@ -109,6 +111,69 @@ export function orderShipped(o: OrderShipped, contact: Contact, base = siteUrl()
       ...(o.trackingNumber ? [`Tracking number: ${o.trackingNumber}`] : []),
       "",
       `Track your order: ${link}`,
+    ],
+  });
+}
+
+export type OrderCancelled = { orderNumber: string; vendorOrderId: string; shopName: string; by: "CUSTOMER" | "VENDOR" | "ADMIN"; reason: string | null };
+
+/** To the customer when the shop or the platform cancelled (or the delivery failed). */
+export function orderCancelledCustomer(o: OrderCancelled, contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/orders/${o.orderNumber}`;
+  const why = o.reason ? ` Reason: ${o.reason}` : "";
+  return toRecipient(contact, `${BRAND}: ${o.shopName}'s part of order ${o.orderNumber} was cancelled.${why} Nothing to pay for it. ${link}`, {
+    subject: `Order ${o.orderNumber}: ${o.shopName}'s part was cancelled`,
+    body: [
+      `${o.shopName}'s part of your order ${o.orderNumber} was cancelled by ${o.by === "ADMIN" ? BRAND : "the shop"}.`,
+      ...(o.reason ? [`Reason: ${o.reason}`] : []),
+      "You don't need to pay for it.",
+      "",
+      `Your order: ${link}`,
+    ],
+  });
+}
+
+/** To the shop when the customer or the platform cancelled. */
+export function orderCancelledVendor(o: OrderCancelled, contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/vendor/orders/${o.vendorOrderId}`;
+  const who = o.by === "ADMIN" ? BRAND : "the customer";
+  return toRecipient(contact, `${BRAND}: order ${o.orderNumber} was cancelled by ${who}. Do not ship it. ${link}`, {
+    subject: `Order ${o.orderNumber} cancelled — do not ship`,
+    body: [
+      `Order ${o.orderNumber} for ${o.shopName} was cancelled by ${who}. The items are back in stock.`,
+      ...(o.reason ? [`Reason: ${o.reason}`] : []),
+      "",
+      `Details: ${link}`,
+    ],
+  });
+}
+
+export type ReturnNotice = { id: string; requestNumber: string; orderNumber: string; shopName: string; amountCents: number; note: string | null; sendBack: boolean };
+
+export function returnRequestedVendor(r: ReturnNotice, contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/vendor/returns/${r.id}`;
+  return toRecipient(contact, `${BRAND}: return request ${r.requestNumber} for order ${r.orderNumber}, ${formatLkr(r.amountCents)}. Answer: ${link}`, {
+    subject: `Return request ${r.requestNumber} for order ${r.orderNumber}`,
+    body: [`A customer asked ${r.shopName} for a refund of ${formatLkr(r.amountCents)} on order ${r.orderNumber}.`, "", `Approve or reject it: ${link}`],
+  });
+}
+
+/** Approved / rejected / refunded, to the customer. */
+export function returnUpdatedCustomer(r: ReturnNotice, event: "approved" | "rejected" | "refunded", contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/orders/${r.orderNumber}`;
+  const text = {
+    approved: `your refund of ${formatLkr(r.amountCents)} from ${r.shopName} is approved.${r.sendBack ? " The shop will arrange the return with you." : ""}`,
+    rejected: `${r.shopName} rejected your request ${r.requestNumber}. You can ask us to review it.`,
+    refunded: `your refund of ${formatLkr(r.amountCents)} for order ${r.orderNumber} is marked as paid.`,
+  }[event];
+  return toRecipient(contact, `${BRAND}: ${text} ${link}`, {
+    subject: `Request ${r.requestNumber} ${event}`,
+    body: [
+      `${text[0].toUpperCase()}${text.slice(1)}`,
+      ...(r.note && event !== "refunded" ? [`Note: ${r.note}`] : []),
+      ...(event === "refunded" ? ["If you haven't received it, reply to the shop or contact us."] : []),
+      "",
+      `Your order: ${link}`,
     ],
   });
 }

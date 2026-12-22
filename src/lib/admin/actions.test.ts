@@ -45,7 +45,6 @@ describe("admin-only", () => {
     () => actions.deleteCategory(undefined, form({ id: "c1" })),
     () => actions.hideProduct(undefined, form({ id: "p1", reason: "Counterfeit" })),
     () => actions.unhideProduct(undefined, form({ id: "p1" })),
-    () => actions.markOrderPaid(undefined, form({ id: "o1" })),
     () => actions.hideReview(undefined, form({ id: "r1", reason: "Abusive language" })),
     () => actions.unhideReview(undefined, form({ id: "r1" })),
   ];
@@ -180,44 +179,5 @@ describe("review moderation", () => {
     expect(tx.adminAuditLog.create).toHaveBeenCalledWith(audited("review.unhide", "r1", null));
     tx.review.updateMany.mockResolvedValueOnce({ count: 0 });
     expect((await actions.unhideReview(undefined, form({ id: "r1" })))?.error).toMatch(/not hidden/);
-  });
-});
-
-describe("markOrderPaid", () => {
-  const order = {
-    id: "o1",
-    orderNumber: "ACR-261126-ABC123",
-    paymentMethod: "COD",
-    paymentStatus: "PENDING",
-    vendorOrders: [{ status: "DELIVERED" }, { status: "CANCELLED" }],
-  };
-
-  it("marks a fully delivered COD order PAID and audits it", async () => {
-    tx.order.findUnique.mockResolvedValueOnce(order);
-    tx.order.updateMany.mockResolvedValueOnce({ count: 1 });
-    expect(await actions.markOrderPaid(undefined, form({ id: "o1" }))).toEqual({ ok: true });
-    expect(tx.order.updateMany).toHaveBeenCalledWith({
-      where: { id: "o1", paymentStatus: "PENDING" },
-      data: { paymentStatus: "PAID" },
-    });
-    expect(tx.adminAuditLog.create).toHaveBeenCalledWith(audited("order.markPaid", "o1", "ACR-261126-ABC123"));
-  });
-
-  it("refuses while a shop part is open", async () => {
-    tx.order.findUnique.mockResolvedValueOnce({ ...order, vendorOrders: [{ status: "SHIPPED" }] });
-    expect((await actions.markOrderPaid(undefined, form({ id: "o1" })))?.error).toMatch(/delivered yet|every shop/);
-    expect(tx.order.updateMany).not.toHaveBeenCalled();
-  });
-
-  it("refuses a second (concurrent) record", async () => {
-    tx.order.findUnique.mockResolvedValueOnce(order);
-    tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
-    expect((await actions.markOrderPaid(undefined, form({ id: "o1" })))?.error).toMatch(/already recorded/);
-    expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
-  });
-
-  it("reports an unknown order", async () => {
-    tx.order.findUnique.mockResolvedValueOnce(null);
-    expect(await actions.markOrderPaid(undefined, form({ id: "zzz" }))).toEqual({ error: "Unknown order." });
   });
 });

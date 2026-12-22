@@ -10,7 +10,8 @@
 | `src/components/layout/` | Site shell: header, footer, nav links |
 | `src/components/ui/` | shadcn/ui components (added with `npx shadcn@latest add <name>`) |
 | `src/lib/` | Shared helpers (`utils.ts` re-exports `cn`; `db.ts` Prisma client singleton) |
-| `src/lib/auth/` | Auth helpers: `roles.ts` (protected prefixes, access check, safe callback URL), `guards.ts` (`requireRole`, server-only), `actions.ts` (sign in/up/out server actions), `schemas.ts` (Zod), `password.ts` (bcrypt) |
+| `src/lib/auth/` | Auth helpers: `roles.ts` (protected prefixes, access check, safe callback URL), `guards.ts` (`requireRole`, server-only), `actions.ts` (sign in/up/out server actions), `schemas.ts` (Zod), `password.ts` (bcrypt), `credentials.ts` (password check + sign-in limit) |
+| `src/lib/rate-limit/` | Attempt limits (T-25): `rules.ts` (pure: limits, visitor address, hashed key), `server.ts` (`takeAttempt`, `clearAttempts`, daily purge) |
 | `src/components/auth/` | Sign-in / sign-up form (client) |
 | `src/lib/uploads/` | Image uploads: `limits.ts` (types/size/folders, Zod), `cloudinary.ts` (server-only signer, `verifyUploadSignature`, `isOwnUpload`), `actions.ts` (`signImageUpload` server action) |
 | `src/components/uploads/` | `ImageUpload` client component (direct signed upload to Cloudinary) |
@@ -37,9 +38,15 @@
 | `src/components/cart/` | Add-to-cart, header cart link, cart lines/totals/problems, cart view, checkout form (client) |
 | `src/app/cart/`, `src/app/checkout/`, `src/app/orders/` | Cart, COD checkout, `/orders` tracking + guest lookup, `/orders/[orderNumber]` confirmation/tracking |
 | `src/lib/orders/` | Order fulfilment: `rules.ts` (pure: VendorOrder transitions, transition data, stock to restore, payable totals, list params), `schemas.ts` (Zod), `actions.ts` (`updateVendorOrder`, `trackOrder`) |
+| `src/lib/delivery/` | Delivery fees (T-37): `rules.ts` (pure: fee by district, free threshold), vendor settings action, `use-district.ts` (chosen district in the browser) |
+| `src/lib/finance/` | Shop money (T-37): `rules.ts` (pure), `server.ts` (ledger posts, row locks), `actions.ts` (cash, settlements, settings), `reports.ts` + `csv.ts` (reconciliation) |
+| `src/lib/returns/`, `src/components/returns/` | Returns and refunds (T-37): rules, actions; summary, steps, list |
+| `src/app/admin/finance/`, `src/app/admin/returns/` | Reports, per-shop ledger and payments, CSV export; return reviews |
+| `src/app/vendor/finance/`, `delivery/`, `returns/` | Shop balance and ledger, delivery fees, return requests |
+| `tests/db/` | Real-database tests (`npm run test:db`; local `*_test` database only) |
 | `src/lib/notifications/` | SMS + email: `messages.ts` (pure builders per event), `adapters.ts` (Notify.lk / Resend, test mode unless `NOTIFICATIONS_MODE=live`), `notify.ts` (server-only event senders; never throw, log failures) |
-| `src/lib/admin/` | Admin panel: `rules.ts` (pure: audit actions/labels/entries, COD paid gate, category parent rule, query parsing), `schemas.ts` (Zod), `audit.ts` (server-only `recordAudit` — call inside the change's transaction), `actions.ts` (categories, product hide/unhide, mark COD paid) |
-| `src/components/admin/` | Admin nav, category form, product moderation, mark-paid button (client) |
+| `src/lib/admin/` | Admin panel: `rules.ts` (pure: audit actions/labels/entries, category parent rule, query parsing), `schemas.ts` (Zod), `audit.ts` (server-only `recordAudit` — call inside the change's transaction), `actions.ts` (categories, product hide/unhide, mark COD paid) |
+| `src/components/admin/` | Admin nav, category form, product moderation (client) |
 | `src/app/admin/categories/`, `products/`, `orders/`, `users/`, `audit/` | Category CRUD, product moderation, orders overview + `[orderNumber]` detail, user directory, audit log |
 | `src/lib/reviews/` | Reviews: `rules.ts` (pure: verified-buyer `where`, eligibility, visible filter, rating summary/format, reviewer name), `schemas.ts` (Zod), `actions.ts` (`submitReview`), `server.ts` (server-only reviewer state for the product page) |
 | `src/components/reviews/` | Star display, review form (client), product reviews section (summary, list, composer) |
@@ -62,7 +69,7 @@
 | `src/generated/prisma/` | Generated Prisma client (gitignored; `postinstall` runs `prisma generate`) |
 | `prisma/` | `schema.prisma` (Phase 1 models), `migrations/`, `seed.ts` (idempotent upserts) |
 | `public/` | Static assets |
-| `docs/` | Plan, requirements, this map, `LAUNCH_CHECKLIST.md` (Neon + Vercel + domain) |
+| `docs/` | Plan, requirements, this map, `LAUNCH_CHECKLIST.md` (Neon + Vercel + domain), `MARKETPLACE_*.md` (benchmark, roadmap, backlog) |
 | `e2e/` | Playwright E2E (T-15): `phase1.spec.ts`, `cloudinary-mock.ts` (browser-side upload mock), `e2e-env.mjs` (port, fake keys, E2E DB URL), `start-server.mjs` (recreate + migrate + seed the E2E DB, run `next dev`; log in `e2e/.output/`) |
 
 ## Entry points

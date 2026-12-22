@@ -10,10 +10,13 @@ Multi-vendor marketplace in Sri Lanka for EDM party and event essentials (t-shir
 | Area | Decision |
 |---|---|
 | Market | Sri Lanka only, LKR |
-| Platform revenue | Tiered monthly vendor subscription (Basic / Pro / Premium), no commission |
+| Platform revenue | Tiered monthly vendor subscription (Basic / Pro / Premium) + 5% commission on the discounted item subtotal of delivered orders, never on delivery fees (owner, 2026-12-22; replaces "no commission"; admin can change it for new orders) |
+| Coupon cost | The platform pays for platform coupons, a shop for its own ([COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md) section 4) |
 | Subscription payment | PayHere recurring card **or** bank transfer (slip upload, admin verifies) |
-| Customer payment | PayHere online + Cash on Delivery |
-| Delivery | Each vendor ships and enters courier + tracking number |
+| Customer payment | Cash on Delivery at launch; PayHere online is off until a marketplace model is confirmed (owner, 2026-12-22) |
+| COD money | The shop or its courier collects it unless an admin records otherwise; shops pay commission by bank transfer ([COD_LAUNCH_PLAN.md](COD_LAUNCH_PLAN.md)) |
+| Returns | COD orders, within 7 days of delivery by default; refunds are paid outside the site and recorded |
+| Delivery | Each vendor ships, sets its own fee (flat, per district, free above an amount) and enters courier + tracking number |
 | Vendor onboarding | Application form (NIC/BR, shop details) → admin approval |
 | Rentals | Booking request: customer picks dates → vendor quotes/confirms → deposit |
 | Events | Admin-only, info-only (date, venue, lineup, poster, external ticket link) |
@@ -35,6 +38,7 @@ Next.js (App Router) + TypeScript · Tailwind + shadcn/ui · PostgreSQL + Prisma
 - `RentalItem` (vendor, daily price, deposit, qty) · `RentalBooking` (dates, `REQUESTED→QUOTED→CONFIRMED→COMPLETED|DECLINED`, final price)
 - `Event` (title, date, venue, lineup, poster, ticket URL)
 - `Review` (verified purchase) · `WishlistItem` · `Coupon` (admin-wide or vendor-scoped, % or fixed, expiry, usage limit)
+- `VendorDeliveryRate` (fee per district) · `VendorLedgerEntry` (append-only, signed amounts) · `ReturnRequest` + items · marketplace settings (commission rate, return window)
 
 Business rules:
 - One cart checkout = one `Order` + one `VendorOrder` per vendor.

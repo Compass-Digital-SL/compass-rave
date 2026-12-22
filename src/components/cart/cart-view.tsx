@@ -2,15 +2,19 @@
 
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { useCart } from "@/lib/cart/use-cart";
+import { setDeliveryDistrict, useDeliveryDistrict } from "@/lib/delivery/use-district";
 import { cn } from "@/lib/utils";
+import { DistrictSelect } from "./district-select";
 import { CartLines, OrderTotals } from "./cart-lines";
 import { CartProblems } from "./cart-problems";
 import { useCartQuote } from "./use-cart-quote";
 
 export function CartView() {
   const { items, hydrated } = useCart();
-  const { quote, loading } = useCartQuote(items, hydrated);
+  const district = useDeliveryDistrict();
+  const { quote, loading } = useCartQuote(items, hydrated, null, district);
 
   if (hydrated && items.length === 0) {
     return (
@@ -35,6 +39,10 @@ export function CartView() {
       </div>
       <aside className="flex h-fit flex-col gap-4 rounded-xl border border-border bg-card p-4 lg:sticky lg:top-20">
         <h2 className="font-heading text-lg font-semibold">Summary</h2>
+        <div className="space-y-2">
+          <Label htmlFor="cart-district">Deliver to</Label>
+          <DistrictSelect id="cart-district" value={district ?? ""} onChange={setDeliveryDistrict} />
+        </div>
         <OrderTotals {...plan} />
         {plan.vendors.length > 1 && (
           <p className="text-xs text-muted-foreground">Your order is split between {plan.vendors.length} shops; each ships its items separately.</p>

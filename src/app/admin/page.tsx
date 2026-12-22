@@ -33,6 +33,8 @@ async function Dashboard() {
     hiddenProducts,
     openVendorOrders,
     codToCollect,
+    returnsOpen,
+    returnsToReview,
     orders,
     users,
   ] = await Promise.all([
@@ -43,7 +45,11 @@ async function Dashboard() {
     db.product.count({ where: visibleProductWhere(now) }),
     db.product.count({ where: { hiddenAt: { not: null } } }),
     db.vendorOrder.count({ where: { status: { in: ["PENDING", "CONFIRMED", "SHIPPED"] } } }),
-    db.order.count({ where: { paymentMethod: "COD", paymentStatus: "PENDING" } }),
+    db.vendorOrder.count({
+      where: { status: "DELIVERED", codCollectedAt: null, order: { paymentMethod: "COD", paymentStatus: "PENDING" } },
+    }),
+    db.returnRequest.count({ where: { status: { in: ["REQUESTED", "APPROVED", "RECEIVED"] } } }),
+    db.returnRequest.count({ where: { status: "REJECTED", escalatedAt: { not: null } } }),
     db.order.count(),
     db.user.count(),
   ]);
@@ -56,7 +62,9 @@ async function Dashboard() {
     { label: "Products on the storefront", value: liveProducts, href: "/admin/products" },
     { label: "Hidden products", value: hiddenProducts, href: "/admin/products?hidden=1" },
     { label: "Shop orders in progress", value: openVendorOrders, href: "/admin/orders?progress=open" },
-    { label: "COD orders not marked paid", value: codToCollect, href: "/admin/orders?payment=PENDING" },
+    { label: "Delivered, cash not recorded", value: codToCollect, href: "/admin/finance", attention: codToCollect > 0 },
+    { label: "Returns open with shops", value: returnsOpen, href: "/admin/returns" },
+    { label: "Returns to review", value: returnsToReview, href: "/admin/returns", attention: returnsToReview > 0 },
     { label: "Orders (all time)", value: orders, href: "/admin/orders" },
     { label: "Users", value: users, href: "/admin/users" },
   ];

@@ -1,17 +1,19 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { after } from "next/server";
 import { cartItemsSchema } from "@/lib/cart/cart";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { notifyOrderPlaced } from "@/lib/notifications/notify";
-import { getPayhereConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
-import { problemMessage, type CartProblem, type OrderPlan } from "./rules";
+import { getCardCheckoutConfig, notifyUrl, siteUrl } from "@/lib/payhere/config";
+import { TOO_MANY, clientIp } from "@/lib/rate-limit/rules";
+import { takeAttempt } from "@/lib/rate-limit/server";
+import { GUEST_COD_LIMIT_MESSAGE, problemMessage, type CartProblem, type OrderPlan } from "./rules";
 import { couponCodeSchema } from "@/lib/coupons/schemas";
-import { checkoutSchema } from "./schemas";
-import { CheckoutError, CouponError, PaymentError, placeCodOrder, quoteWithCoupon } from "./server";
+import { SRI_LANKA_DISTRICTS, checkoutSchema } from "./schemas";
+import { CheckoutError, CouponError, GuestLimitError, PaymentError, TotalChangedError, UNKNOWN_COUPON, placeCodOrder, quoteWithCoupon } from "./server";
 import { canResumePayment, orderCheckoutForm, type PayhereForm } from "./payhere";
 import { expireUnpaidOrders, releaseUnpaidOrder } from "./payhere-orders";
 import {
@@ -33,18 +35,30 @@ function parseCouponCode(raw: unknown): { code: string | null } | { error: strin
   return parsed.success ? { code: parsed.data } : { error: BAD_CODE };
 }
 
+/** Count a coupon try. `settle` keeps the count only when the code doesn't exist, so real codes never use up tries. */
+async function couponAttempt(code: string | null) {
+  if (!code) return { allowed: true, settle: async () => {} };
+  const attempt = await takeAttempt([["couponIp", clientIp(await headers())]]);
+  return { allowed: attempt.allowed, settle: async (error?: string) => (error === UNKNOWN_COUPON ? undefined : attempt.giveBack()) };
+}
+
 /** Re-price the browser cart from the database (never trusts client prices). */
-export async function quoteCart(items: unknown, couponCode?: unknown): Promise<QuoteResult> {
+export async function quoteCart(items: unknown, couponCode?: unknown, district?: unknown): Promise<QuoteResult> {
   if (Array.isArray(items) && items.length === 0) {
     return {
       ok: true,
-      plan: { vendors: [], problems: [], subtotalCents: 0, shippingCents: 0, discountCents: 0, totalCents: 0, itemCount: 0, coupon: null },
+      plan: { vendors: [], problems: [], subtotalCents: 0, shippingCents: 0, shippingEstimated: false, discountCents: 0, totalCents: 0, itemCount: 0, coupon: null },
     };
   }
   const parsed = cartItemsSchema.safeParse(items);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Your cart could not be read." };
   const code = parseCouponCode(couponCode);
-  const quote = await quoteWithCoupon(parsed.data, "code" in code ? code.code : null, new Date());
+  const area = SRI_LANKA_DISTRICTS.find((d) => d === district) ?? null;
+  const wanted = "code" in code ? code.code : null;
+  const attempt = await couponAttempt(wanted);
+  const quote = await quoteWithCoupon(parsed.data, attempt.allowed ? wanted : null, new Date(), area);
+  if (!attempt.allowed) return { ok: true, ...quote, couponError: TOO_MANY };
+  await attempt.settle(quote.couponError);
   return { ok: true, ...quote, ...("error" in code ? { couponError: code.error } : {}) };
 }
 
@@ -52,11 +66,12 @@ const FIELDS = ["fullName", "phone", "email", "line1", "line2", "city", "distric
 export type CheckoutValues = Partial<Record<(typeof FIELDS)[number], string>>;
 
 export type CheckoutState =
-  | { error?: string; problems?: CartProblem[]; couponError?: string; values?: CheckoutValues; orderNumber?: undefined; payhere?: undefined }
+  | { error?: string; requote?: boolean; problems?: CartProblem[]; couponError?: string; values?: CheckoutValues; orderNumber?: undefined; payhere?: undefined }
   | {
       orderNumber: string;
       /** Card orders: signed fields the browser posts to PayHere (the order is unpaid until notified). */
       payhere?: PayhereForm;
+      requote?: undefined;
       error?: undefined;
       problems?: undefined;
       couponError?: undefined;
@@ -94,12 +109,22 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
   if ("error" in coupon) return { error: coupon.error, couponError: coupon.error, values };
 
   const card = values.paymentMethod === "PAYHERE";
-  const config = card ? getPayhereConfig() : null;
+  const config = card ? getCardCheckoutConfig() : null;
   if (card && !config) return { error: NO_CARD, values };
 
   const user = await getCurrentUser();
   const email = contact.data.email ?? user?.email ?? undefined;
   if (card && !email) return { error: "Enter your email to pay by card — PayHere sends your receipt there.", values };
+
+  const quoted = Number(formData.get("quotedTotalCents") || NaN);
+  const tries = await couponAttempt(coupon.code);
+  if (!tries.allowed) return { error: TOO_MANY, couponError: TOO_MANY, values };
+  // Guests only: many fake orders from one address would hold shops' stock.
+  const guest = await takeAttempt(user ? [] : [["guestOrderIp", clientIp(await headers())]]);
+  if (!guest.allowed) {
+    await tries.settle();
+    return { error: "Too many orders from this connection. Try again later, or sign in to order now.", values };
+  }
 
   const now = new Date();
   let order;
@@ -111,9 +136,17 @@ export async function placeOrder(_prev: CheckoutState, formData: FormData): Prom
       now,
       couponCode: coupon.code,
       paymentMethod: card ? "PAYHERE" : "COD",
+      expectedTotalCents: Number.isInteger(quoted) ? quoted : undefined,
     });
+    await tries.settle();
   } catch (error) {
+    await guest.giveBack(); // only placed orders count
+    await tries.settle(error instanceof CouponError ? error.message : undefined);
+    if (error instanceof GuestLimitError) return { error: GUEST_COD_LIMIT_MESSAGE, values };
     if (error instanceof CouponError) return { error: error.message, couponError: error.message, values };
+    if (error instanceof TotalChangedError) {
+      return { error: "A price or delivery fee just changed. Check the new total, then place your order again.", requote: true, values };
+    }
     if (error instanceof PaymentError) return { error: error.message, values };
     if (error instanceof CheckoutError) {
       return { error: problemMessage(error.problems) ?? "Your cart is empty.", problems: error.problems, values };
@@ -167,7 +200,7 @@ export type PaymentRetry = { ok: true; payhere: PayhereForm } | { ok: false; err
 
 /** "Pay now" on an unpaid card order (PayHere cancelled or closed): fresh signed fields, same order. */
 export async function resumeOrderPayment(orderNumber: unknown): Promise<PaymentRetry> {
-  const config = getPayhereConfig();
+  const config = getCardCheckoutConfig();
   if (!config) return { ok: false, error: NO_CARD };
   const order = await viewableUnpaidOrder(orderNumber);
   if (!order) return { ok: false, error: "Unknown order." };

@@ -7,7 +7,7 @@ import { CustomerBookingActions } from "@/components/bookings/customer-booking-a
 import { requireUser } from "@/lib/auth/guards";
 import { hasActiveHold } from "@/lib/bookings/rules";
 import { db } from "@/lib/db";
-import { getPayhereConfig } from "@/lib/payhere/config";
+import { getCardCheckoutConfig } from "@/lib/payhere/config";
 import { requestNow } from "@/lib/storefront/queries";
 
 export const metadata: Metadata = { title: "Your booking", robots: { index: false } };
@@ -103,7 +103,7 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
               : null
           }
           canCancel
-          cardAvailable={getPayhereConfig() !== null}
+          cardAvailable={getCardCheckoutConfig() !== null}
         />
       )}
       <p className="text-sm text-muted-foreground">

@@ -16,10 +16,19 @@ export const vendorOrderUpdateSchema = z
     to: z.enum(["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"], { error: "Unknown action." }),
     courier: optional(60, "Courier"),
     trackingNumber: optional(60, "Tracking number"),
+    collector: z.enum(["VENDOR", "VENDOR_COURIER"], { error: "Choose who collects the cash." }).optional(),
+    reason: optional(300, "Reason"),
   })
-  .refine((v) => v.to !== "SHIPPED" || v.courier, { error: "Enter the courier (or who delivers it).", path: ["courier"] });
+  .refine((v) => v.to !== "SHIPPED" || v.courier, { error: "Enter the courier (or who delivers it).", path: ["courier"] })
+  .refine((v) => v.to !== "CANCELLED" || (v.reason && v.reason.length >= 3), { error: "Give the customer a reason for cancelling.", path: ["reason"] });
 
 export type VendorOrderUpdate = z.infer<typeof vendorOrderUpdateSchema>;
+
+/** Customer or admin cancelling one shop part. The customer's reason is optional, the admin's is not. */
+export const cancelPartSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]{10,40}$/, { error: "Unknown order." }),
+  reason: optional(300, "Reason"),
+});
 
 /** Guest order lookup: order number (case-insensitive) + checkout phone. */
 export const trackOrderSchema = z.object({

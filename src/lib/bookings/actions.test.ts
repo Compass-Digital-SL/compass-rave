@@ -186,6 +186,7 @@ describe("customer actions", () => {
   it("holds the dates and returns signed PayHere fields for a card deposit", async () => {
     vi.stubEnv("PAYHERE_MERCHANT_ID", "1211149");
     vi.stubEnv("PAYHERE_MERCHANT_SECRET", "secret");
+    vi.stubEnv("PAYHERE_SANDBOX_CHECKOUT", "true");
     const res = await actions.acceptQuote(undefined, accept("PAYHERE"));
     expect(res?.payhere?.fields).toMatchObject({ amount: "5000.00", currency: "LKR", email: "n@x.lk" });
     expect(res?.payhere?.fields.order_id).toMatch(/^BKG-b1-/);

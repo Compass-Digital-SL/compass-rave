@@ -38,6 +38,9 @@ async function Coupons() {
   return (
     <>
       <h2 className="mt-8 mb-4 font-heading text-xl font-semibold">New coupon</h2>
+      <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
+        You pay for your own coupons: they lower what the customer pays you, and commission is taken on the lower amount.
+      </p>
       <CouponForm scope="vendor" />
       <h2 className="mt-12 mb-4 font-heading text-xl font-semibold">Your coupons</h2>
       <CouponList coupons={coupons} scope="vendor" now={new Date()} />

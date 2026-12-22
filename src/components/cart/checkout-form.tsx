@@ -9,19 +9,17 @@ import { Label } from "@/components/ui/label";
 import { postToPayhere } from "@/components/subscriptions/payhere-checkout-form";
 import { useCart, cartActions } from "@/lib/cart/use-cart";
 import { placeOrder, type CheckoutState } from "@/lib/checkout/actions";
-import { SRI_LANKA_DISTRICTS } from "@/lib/checkout/schemas";
+import { setDeliveryDistrict, useDeliveryDistrict } from "@/lib/delivery/use-district";
 import { cn } from "@/lib/utils";
 import { CartLines, OrderTotals } from "./cart-lines";
 import { CartProblems } from "./cart-problems";
 import { CartSkeleton } from "./cart-view";
+import { DistrictSelect } from "./district-select";
 import { useCartQuote } from "./use-cart-quote";
 
 export type CheckoutDefaults = Partial<
   Record<"fullName" | "phone" | "email" | "line1" | "line2" | "city" | "district" | "postalCode" | "paymentMethod", string>
 >;
-
-const selectClass =
-  "h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
 function Field({
   name,
@@ -62,8 +60,11 @@ export function CheckoutForm({
   // A coupon refused when placing the order (e.g. its last use just went): drop it so the totals
   // are re-quoted without it, and keep the message (adjusting state during render, not in an effect).
   const [seenState, setSeenState] = useState(state);
+  // React resets the form after each action; re-mounting the district select keeps the chosen one.
+  const [formVersion, setFormVersion] = useState(0);
   if (state !== seenState) {
     setSeenState(state);
+    setFormVersion((v) => v + 1);
     if (state?.couponError) {
       setAppliedCoupon(null);
       setCouponInput(state.values?.couponCode ?? "");
@@ -76,7 +77,9 @@ export function CheckoutForm({
     setCouponNotice(null);
     setAppliedCoupon(code);
   };
-  const { quote, loading } = useCartQuote(items, hydrated, appliedCoupon);
+  // Chosen here or in the cart (remembered in this browser); else the saved address. Sets the delivery fee.
+  const district = useDeliveryDistrict() ?? defaults.district ?? null;
+  const { quote, loading } = useCartQuote(items, hydrated, appliedCoupon, district, state?.requote ? state : null);
   const itemsJson = JSON.stringify(items);
   // The cart the last submit was for: its error/problems are stale once the cart changes.
   const [submittedFor, setSubmittedFor] = useState<string | null>(null);
@@ -120,6 +123,7 @@ export function CheckoutForm({
   return (
     <form action={formAction} onSubmit={() => setSubmittedFor(itemsJson)} className="grid gap-8 lg:grid-cols-[1fr_22rem]">
       <input type="hidden" name="items" value={itemsJson} />
+      <input type="hidden" name="quotedTotalCents" value={plan.totalCents} />
       <input type="hidden" name="couponCode" value={couponToSend} />
       <div className="flex min-w-0 flex-col gap-8">
         <fieldset className="flex flex-col gap-4">
@@ -157,16 +161,7 @@ export function CheckoutForm({
             <Field name="city" label="City" defaults={fieldDefaults} autoComplete="address-level2" required maxLength={60} />
             <div className="space-y-2">
               <Label htmlFor="district">District</Label>
-              <select key={fieldDefaults.district ?? ""} id="district" name="district" defaultValue={fieldDefaults.district ?? ""} required className={selectClass}>
-                <option value="" disabled>
-                  Choose…
-                </option>
-                {SRI_LANKA_DISTRICTS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+              <DistrictSelect key={formVersion} id="district" name="district" required value={district ?? ""} onChange={setDeliveryDistrict} />
             </div>
             <Field name="postalCode" label="Postal code (optional)" defaults={fieldDefaults} autoComplete="postal-code" inputMode="numeric" maxLength={5} />
           </div>
@@ -185,7 +180,7 @@ export function CheckoutForm({
             />
             <span>
               <span className="font-medium">Cash on delivery</span>
-              <span className="block text-muted-foreground">Pay each shop in cash when your items arrive.</span>
+              <span className="block text-muted-foreground">Pay in cash when your items arrive. Each shop delivers its own part and collects only that part, delivery fee included.</span>
             </span>
           </label>
           {cardAvailable && (

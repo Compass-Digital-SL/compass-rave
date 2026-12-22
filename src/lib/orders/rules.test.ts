@@ -19,9 +19,10 @@ describe("canTransition", () => {
     ["CONFIRMED", "SHIPPED"],
     ["CONFIRMED", "CANCELLED"],
     ["SHIPPED", "DELIVERED"],
+    ["SHIPPED", "CANCELLED"], // delivery failed, parcel is back
   ] as const;
 
-  it("allows only the forward steps and cancelling before shipping", () => {
+  it("allows only the forward steps and cancelling before delivery", () => {
     for (const from of VENDOR_ORDER_STATUSES) {
       for (const to of VENDOR_ORDER_STATUSES) {
         const expected = allowed.some(([f, t]) => f === from && t === to);
@@ -30,11 +31,10 @@ describe("canTransition", () => {
     }
   });
 
-  it("rejects jumps, going back, cancelling after shipping and leaving final states", () => {
+  it("rejects jumps, going back, cancelling after delivery and leaving final states", () => {
     expect(canTransition("PENDING", "SHIPPED")).toBe(false);
     expect(canTransition("PENDING", "DELIVERED")).toBe(false);
     expect(canTransition("SHIPPED", "CONFIRMED")).toBe(false);
-    expect(canTransition("SHIPPED", "CANCELLED")).toBe(false);
     expect(canTransition("DELIVERED", "CANCELLED")).toBe(false);
     expect(canTransition("CANCELLED", "CONFIRMED")).toBe(false);
   });

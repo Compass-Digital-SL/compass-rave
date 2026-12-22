@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { BankSlipForm } from "@/components/subscriptions/bank-slip-form";
 import { CancelAutoRenewButton } from "@/components/subscriptions/cancel-auto-renew-button";
 import { PayhereCheckoutForm } from "@/components/subscriptions/payhere-checkout-form";
-import { getPayhereConfig } from "@/lib/payhere/config";
+import { getCardCheckoutConfig } from "@/lib/payhere/config";
 import { isAutoRenewing } from "@/lib/subscriptions/payhere";
 import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
@@ -72,7 +72,7 @@ async function Subscription({ searchParams }: { searchParams: PageProps<"/vendor
   const bank = platformBankDetails();
   const inGrace = live?.currentPeriodEnd && live.currentPeriodEnd <= now;
   const autoRenew = live ? isAutoRenewing(live) : false;
-  const cardPayments = getPayhereConfig() !== null;
+  const cardPayments = getCardCheckoutConfig() !== null;
   const planOptions = plans.map((p) => ({
     id: p.id,
     name: p.name,
