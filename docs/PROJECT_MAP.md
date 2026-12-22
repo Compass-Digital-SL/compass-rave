@@ -68,7 +68,7 @@
 | `src/generated/prisma/` | Generated Prisma client (gitignored; `postinstall` runs `prisma generate`) |
 | `prisma/` | `schema.prisma` (Phase 1 models), `migrations/`, `seed.ts` (idempotent upserts) |
 | `public/` | Static assets |
-| `docs/` | Plan, requirements, this map, `LAUNCH_CHECKLIST.md` (Neon + Vercel + domain) |
+| `docs/` | Plan, requirements, this map, `LAUNCH_CHECKLIST.md` (Neon + Vercel + domain), `MARKETPLACE_*.md` (benchmark, roadmap, backlog) |
 | `e2e/` | Playwright E2E (T-15): `phase1.spec.ts`, `cloudinary-mock.ts` (browser-side upload mock), `e2e-env.mjs` (port, fake keys, E2E DB URL), `start-server.mjs` (recreate + migrate + seed the E2E DB, run `next dev`; log in `e2e/.output/`) |
 
 ## Entry points

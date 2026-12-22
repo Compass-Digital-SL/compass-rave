@@ -17,6 +17,7 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 
 ## Current task
 - T-37 COD-first launch built and tested on its branch; awaiting owner review (no merge or deploy yet). T-38 PayHere marketplace: send the questions in docs/PAYHERE_MARKETPLACE_QUESTIONS.md.
+- Marketplace benchmark (planning only) awaits owner approval: [report](docs/MARKETPLACE_BENCHMARK_REPORT.md) · [roadmap](docs/MARKETPLACE_FEATURE_ROADMAP.md) · [backlog](docs/MARKETPLACE_FEATURE_BACKLOG.md). Guest-order and sign-in limits (T-25, T-26) are paused until then.
 - Demo shops (branch `demo-shops-prep`): `Vendor.isDemo` (browsable, never purchasable) + 3 demo shops / 30 products prepared and verified locally; report approved 2026-12-21. Production import not run — needs Cloudinary keys, merge + deploy, `vendor_is_demo` migration, then approval of the Production dry-run (docs/DEMO_SHOPS_AND_PRODUCTS_REPORT.md).
 - Partial: T-04, T-05, T-06, T-08, T-20, T-22 partial (awaiting Cloudinary keys), T-07 + T-11 + T-21 partial (awaiting PayHere sandbox keys), awaiting review/commit
 

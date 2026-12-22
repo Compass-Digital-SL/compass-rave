@@ -61,7 +61,7 @@ Settings checked on the Vercel project on 2026-12-22, by name only. Settings sha
 
 4. Back up the Production database and run both new migrations **before** the new code goes live.
 5. Every existing shop sets its delivery fee. **A shop without one can't take orders** once the code is live.
-6. Try the release on Preview first. Preview has no `DATABASE_URL` now, so it needs its own database (never the Production one).
+6. Try the release on Preview first. Preview has no `DATABASE_URL` now, but its current build (1 December) shows the same product IDs as Production and probably still uses that database. Until Preview has its own database and a new build, treat changes made there as real.
 
 **Owner decisions and business checks**
 
