@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SuspensionControls } from "@/components/admin/suspension-controls";
 import { ReviewActions } from "@/components/vendors/review-actions";
 import { requireRole } from "@/lib/auth/guards";
 import { auditLabel } from "@/lib/admin/rules";
@@ -66,6 +67,7 @@ async function VendorReview({ params }: { params: PageProps<"/admin/vendors/[id]
         <Row label="BR" value={vendor.brNumber} />
         <Row label="Bank" value={[vendor.bankName, vendor.bankBranch].filter(Boolean).join(" — ")} />
         <Row label="Account" value={[vendor.bankAccountName, vendor.bankAccountNumber].filter(Boolean).join(" · ")} />
+        {vendor.suspendedAt && <Row label="Suspended" value={`${formatOrderDate(vendor.suspendedAt)}: ${vendor.suspensionReason ?? ""}`} />}
         {vendor.rejectionReason && <Row label="Rejection reason" value={vendor.rejectionReason} />}
       </dl>
 
@@ -100,6 +102,8 @@ async function VendorReview({ params }: { params: PageProps<"/admin/vendors/[id]
           </ul>
         </>
       )}
+
+      {(vendor.status === "APPROVED" || vendor.status === "SUSPENDED") && <SuspensionControls vendorId={vendor.id} suspended={vendor.status === "SUSPENDED"} />}
 
       {canReview(vendor.status) && (
         <section className="mt-12">

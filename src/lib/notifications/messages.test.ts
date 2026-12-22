@@ -18,6 +18,8 @@ import {
   toRecipient,
   vendorApproved,
   vendorRejected,
+  vendorRestored,
+  vendorSuspended,
 } from "./messages";
 
 const BASE = "https://acyncravers.lk";
@@ -161,5 +163,16 @@ describe("rental booking messages", () => {
     expect(bookingConfirmedCustomer({ ...notice, depositMethod: "PAYHERE", depositPaid: true }, contact, base)!.sms!.text).toContain("paid by card");
     expect(bookingConfirmedCustomer({ ...notice, depositCents: 0 }, contact, base)!.sms!.text).toContain("No deposit");
     expect(bookingRequestedVendor(notice, { phone: null, email: null }, base)).toBeNull();
+  });
+});
+
+describe("shop suspension", () => {
+  it("tells the shop why, keeps the reason out of the SMS, and tells it when it is back", () => {
+    const s = vendorSuspended({ shopName: "Glow Gear", reason: "Selling fakes" }, both, BASE)!;
+    expect(s.email?.text).toContain("Reason: Selling fakes");
+    expect(s.email?.text).toContain("deliver your open orders");
+    expect(s.sms?.text).toContain(`${BASE}/vendor`);
+    expect(s.sms?.text).not.toContain("fakes");
+    expect(vendorRestored({ shopName: "Glow Gear" }, both, BASE)?.email?.subject).toMatch(/no longer suspended/);
   });
 });

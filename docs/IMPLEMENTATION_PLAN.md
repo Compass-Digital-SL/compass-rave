@@ -35,6 +35,7 @@
 | T-26 | At most 3 open guest cash orders per phone | T-25 | S | ☑ on branch, awaiting review |
 | T-27 | Password reset by email; ends older sessions | T-25 | M | ☑ on branch, awaiting review; real email unverified |
 | T-29 | Phone and tablet header | — | S | ☑ on branch, awaiting review |
+| MP-03 | Suspend a shop, hide a rental | — | M | ☑ on branch, awaiting review |
 
 T-23–T-36 are the QA fix tasks (T-25, T-26, T-27 and T-29 are built); details on branch `docs/qa-fix-plan`.
 
@@ -221,6 +222,13 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 ### T-29 — Phone and tablet header
 - **Behaviour:** below 1024 px the account links (My shop or Admin, Wishlist, Orders, Bookings, Sign out) are in the menu, with the main links too below 768 px. The menu closes after a choice, on Escape and on a tap outside.
 - **Status:** ☑ 2026-12-22. 632 unit tests, E2E, lint, typecheck and build pass. No sideways scroll, cut-off or overlapping header items as guest, customer, vendor or admin at 320, 360, 390, 768, 1023, 1024 and 1280 px on 12 to 15 pages each (Chromium). No migration. Not merged or deployed.
+
+### MP-03 — Suspend a shop and hide rentals
+- **Suspend/restore:** `/admin/vendors/[id]`, with a reason, audited, and the shop is told (`suspendVendor`, `restoreVendor`). `Vendor.status = SUSPENDED` takes the shop, products and rentals off the storefront and out of checkout through `visibleVendorWhere`.
+- **Still allowed while suspended:** open orders, confirmed bookings, returns, money, declining booking requests, and turning card auto-renew off. **Blocked:** new orders and bookings, quoting or accepting an unconfirmed booking, editing listings, paying for a plan.
+- **Plan time:** keeps running during a suspension, and card auto-renew keeps charging until the shop turns it off.
+- **Hide a rental:** `/admin/rentals`, like products. The shop sees the reason on its Rentals page; no message is sent.
+- **Status:** ☑ 2026-12-22. 648 unit and 50 database tests, E2E, lint, typecheck and build pass; full flow checked in a production build at 360 px. Needs migration `20261222230000_suspend_shop_hide_rental` before the code goes live. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

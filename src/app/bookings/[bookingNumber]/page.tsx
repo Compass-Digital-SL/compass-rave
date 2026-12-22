@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { BookingSummary, bookingSummarySelect } from "@/components/bookings/booking-summary";
 import { CustomerBookingActions } from "@/components/bookings/customer-booking-actions";
 import { requireUser } from "@/lib/auth/guards";
-import { hasActiveHold } from "@/lib/bookings/rules";
+import { hasActiveHold, takesBookings, takesBookingsSelect } from "@/lib/bookings/rules";
 import { db } from "@/lib/db";
 import { getCardCheckoutConfig } from "@/lib/payhere/config";
 import { requestNow } from "@/lib/storefront/queries";
@@ -49,6 +49,7 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
       contactName: true,
       contactPhone: true,
       vendor: { select: { shopName: true, slug: true } },
+      rentalItem: { select: takesBookingsSelect },
     },
   });
   if (!booking) notFound();
@@ -65,6 +66,7 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
   }
 
   const open = booking.status === "REQUESTED" || booking.status === "QUOTED";
+  const paused = open && !takesBookings(booking.rentalItem);
   const held = hasActiveHold(booking, now);
   const holdNote = held && booking.depositStatus === "PENDING" && payhere !== "return";
   return (
@@ -87,14 +89,19 @@ async function Booking({ params, searchParams }: Pick<PageProps<"/bookings/[book
         {booking.location && <p className="text-muted-foreground">{booking.location}</p>}
         {booking.note && <p className="mt-2 whitespace-pre-line text-muted-foreground">{booking.note}</p>}
       </section>
-      {holdNote && (
+      {paused && (
+        <p role="status" className="rounded-xl border border-destructive p-4 text-sm">
+          This shop or rental isn&apos;t taking bookings right now, so this request can&apos;t be confirmed. You can cancel it below.
+        </p>
+      )}
+      {holdNote && !paused && (
         <p className="text-sm text-muted-foreground">A card payment for the deposit was started. If you closed PayHere, you can start it again below.</p>
       )}
       {open && (
         <CustomerBookingActions
           bookingNumber={booking.bookingNumber}
           quote={
-            booking.status === "QUOTED" && booking.quotedAt
+            booking.status === "QUOTED" && booking.quotedAt && !paused
               ? {
                   quotedAt: booking.quotedAt.getTime(),
                   depositCents: booking.depositCents ?? 0,

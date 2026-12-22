@@ -192,6 +192,9 @@ model Vendor {
   status                VendorStatus @default(PENDING)
   rejectionReason       String?
   approvedAt            DateTime?
+  // Set while an admin has the shop suspended (MP-03): off the storefront, no new orders or bookings; the shop sees the reason.
+  suspendedAt           DateTime?
+  suspensionReason      String?
   // Showcase shop run by the platform, not a real seller: public without a subscription, its products
   // can be browsed but never bought (checkout uses `purchasableProductWhere`). Set only by scripts/create-demo-shops.ts.
   isDemo                Boolean      @default(false)
@@ -701,6 +704,9 @@ model RentalItem {
   depositCents    Int           @default(0)
   quantity        Int           @default(1)
   status          ProductStatus @default(DRAFT)
+  // Admin moderation: a hidden rental is off the storefront whatever its status (MP-03).
+  hiddenAt        DateTime?
+  hiddenReason    String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

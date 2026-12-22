@@ -8,10 +8,10 @@ import { unstable_update } from "@/auth";
 import { recordAudit } from "@/lib/admin/audit";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { notifyVendorReviewed } from "@/lib/notifications/notify";
+import { notifyVendorReviewed, notifyVendorSuspension } from "@/lib/notifications/notify";
 import { applicationGate, slugify } from "./application";
 import { verifyApplicationDocuments } from "./documents";
-import { rejectApplicationSchema, vendorApplicationSchema, vendorIdSchema } from "./schemas";
+import { rejectApplicationSchema, suspensionSchema, vendorApplicationSchema, vendorIdSchema } from "./schemas";
 
 export type FormState = { error?: string; ok?: boolean } | undefined;
 
@@ -159,6 +159,42 @@ export async function rejectVendorApplication(_prev: FormState, formData: FormDa
   if (!rejected) return { error: "Only pending applications can be rejected." };
   after(() => notifyVendorReviewed(parsed.data.vendorId));
   redirect("/admin/vendors");
+}
+
+/**
+ * Admin: APPROVED ↔ SUSPENDED with a reason, audited. While suspended the shop, its products and rentals are off the
+ * storefront and take no new orders or bookings (`visibleVendorWhere`); open orders, confirmed bookings, returns and
+ * money go on as usual.
+ */
+async function setSuspended(suspend: boolean, formData: FormData): Promise<FormState> {
+  const admin = await requireRole(["ADMIN"]);
+  const parsed = suspensionSchema.safeParse({ vendorId: formData.get("vendorId"), reason: formData.get("reason") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the reason." };
+  const { vendorId, reason } = parsed.data;
+
+  const changed = await db.$transaction(async (tx) => {
+    const { count } = await tx.vendor.updateMany({
+      where: { id: vendorId, status: suspend ? "APPROVED" : "SUSPENDED" },
+      data: suspend
+        ? { status: "SUSPENDED", suspendedAt: new Date(), suspensionReason: reason }
+        : { status: "APPROVED", suspendedAt: null, suspensionReason: null },
+    });
+    if (count !== 1) return false;
+    await recordAudit(tx, admin, suspend ? "vendor.suspend" : "vendor.restore", { type: "Vendor", id: vendorId }, reason);
+    return true;
+  });
+  if (!changed) return { error: suspend ? "Only approved shops can be suspended." : "This shop is not suspended." };
+  after(() => notifyVendorSuspension(vendorId));
+  refresh();
+  return { ok: true };
+}
+
+export async function suspendVendor(_prev: FormState, formData: FormData): Promise<FormState> {
+  return setSuspended(true, formData);
+}
+
+export async function restoreVendor(_prev: FormState, formData: FormData): Promise<FormState> {
+  return setSuspended(false, formData);
 }
 
 /**

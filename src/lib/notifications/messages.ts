@@ -229,6 +229,35 @@ export function vendorRejected(o: { shopName: string; reason: string }, contact:
   });
 }
 
+export function vendorSuspended(o: { shopName: string; reason: string }, contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/vendor`;
+  return toRecipient(contact, `${BRAND}: your shop ${o.shopName} is suspended and takes no new orders. Please finish open orders. Reason: ${link}`, {
+    subject: `${o.shopName} is suspended`,
+    body: [
+      `Your shop ${o.shopName} is suspended. Customers can't see it or place new orders or bookings.`,
+      `Reason: ${o.reason}`,
+      "",
+      "Please still deliver your open orders and confirmed bookings, and answer returns.",
+      "If your plan renews by card, it keeps renewing until you turn that off on the Subscription page.",
+      "",
+      `Open your shop: ${link}`,
+    ],
+  });
+}
+
+export function vendorRestored(o: { shopName: string }, contact: Contact, base = siteUrl()): Outbound | null {
+  const link = `${base}/vendor`;
+  return toRecipient(contact, `${BRAND}: your shop ${o.shopName} is no longer suspended. Check your plan and listings: ${link}`, {
+    subject: `${o.shopName} is no longer suspended`,
+    body: [
+      `Your shop ${o.shopName} is no longer suspended.`,
+      "Customers can see it and order again while your plan is paid.",
+      "",
+      `Open your shop: ${link}`,
+    ],
+  });
+}
+
 export type SubscriptionNotice = { shopName: string; planName: string; periodEnd: Date; graceEnd: Date };
 
 export function subscriptionDue(o: SubscriptionNotice, contact: Contact, base = siteUrl()): Outbound | null {

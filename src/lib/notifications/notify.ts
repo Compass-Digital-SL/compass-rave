@@ -25,6 +25,8 @@ import {
   subscriptionExpired,
   vendorApproved,
   vendorRejected,
+  vendorRestored,
+  vendorSuspended,
   type Outbound,
 } from "./messages";
 
@@ -223,6 +225,19 @@ export function notifyVendorReviewed(vendorId: string) {
     });
     if (vendor?.status === "APPROVED") return [vendorApproved(vendor, vendor.user)];
     if (vendor?.status === "REJECTED") return [vendorRejected({ shopName: vendor.shopName, reason: vendor.rejectionReason ?? "—" }, vendor.user)];
+    return [];
+  });
+}
+
+/** Admin suspended or restored a shop (sent according to its current status). */
+export function notifyVendorSuspension(vendorId: string) {
+  return safely("vendor-suspension", async () => {
+    const vendor = await db.vendor.findUnique({
+      where: { id: vendorId },
+      select: { shopName: true, status: true, suspensionReason: true, user: { select: contactSelect } },
+    });
+    if (vendor?.status === "SUSPENDED") return [vendorSuspended({ shopName: vendor.shopName, reason: vendor.suspensionReason ?? "—" }, vendor.user)];
+    if (vendor?.status === "APPROVED") return [vendorRestored(vendor, vendor.user)];
     return [];
   });
 }

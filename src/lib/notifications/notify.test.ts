@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({
 const { sendSms, sendEmail } = await import("./adapters");
 const { formatOrderDate } = await import("@/lib/orders/rules");
 const { db } = await import("@/lib/db");
-const { deliver, notifyBooking, notifyOrderPlaced, notifyOrderShipped, notifyPasswordReset, notifySubscriptionChanges, notifyVendorReviewed } = await import("./notify");
+const { deliver, notifyBooking, notifyOrderPlaced, notifyOrderShipped, notifyPasswordReset, notifySubscriptionChanges, notifyVendorReviewed, notifyVendorSuspension } = await import("./notify");
 
 const smsTo = () => vi.mocked(sendSms).mock.calls.map((c) => c[0].to);
 const emailTo = () => vi.mocked(sendEmail).mock.calls.map((c) => c[0].to);
@@ -128,6 +128,18 @@ describe("notifyVendorReviewed", () => {
   it("sends nothing for a pending application", async () => {
     vi.mocked(db.vendor.findUnique).mockResolvedValue({ shopName: "G", status: "PENDING", rejectionReason: null, user } as never);
     expect(await notifyVendorReviewed("v1")).toEqual({ sent: 0, failed: 0 });
+  });
+});
+
+describe("notifyVendorSuspension", () => {
+  it("sends the suspension with its reason, or the restore, by current status", async () => {
+    const user = { phone: "+94711111111", email: "glow@example.com" };
+    vi.mocked(db.vendor.findUnique).mockResolvedValueOnce({ shopName: "Glow Gear", status: "SUSPENDED", suspensionReason: "Selling fakes", user } as never);
+    await notifyVendorSuspension("v1");
+    expect(vi.mocked(sendEmail).mock.calls[0][0].text).toContain("Reason: Selling fakes");
+    vi.mocked(db.vendor.findUnique).mockResolvedValueOnce({ shopName: "Glow Gear", status: "APPROVED", suspensionReason: null, user } as never);
+    await notifyVendorSuspension("v1");
+    expect(vi.mocked(sendEmail).mock.calls[1][0].subject).toMatch(/no longer suspended/);
   });
 });
 

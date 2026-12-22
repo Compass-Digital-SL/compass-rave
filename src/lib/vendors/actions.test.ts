@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/auth", () => ({ unstable_update: vi.fn() }));
 vi.mock("@/lib/auth/guards", () => ({ requireUser: vi.fn(), requireRole: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn((task: () => unknown) => task()) }));
-vi.mock("@/lib/notifications/notify", () => ({ notifyVendorReviewed: vi.fn() }));
+vi.mock("@/lib/notifications/notify", () => ({ notifyVendorReviewed: vi.fn(), notifyVendorSuspension: vi.fn() }));
 
 const tx = {
   user: { update: vi.fn(), updateMany: vi.fn() },
@@ -28,8 +28,8 @@ vi.mock("@/lib/db", () => ({
 
 const { requireRole, requireUser } = await import("@/lib/auth/guards");
 const { db } = await import("@/lib/db");
-const { notifyVendorReviewed } = await import("@/lib/notifications/notify");
-const { approveVendorApplication, rejectVendorApplication, submitVendorApplication } = await import("./actions");
+const { notifyVendorReviewed, notifyVendorSuspension } = await import("@/lib/notifications/notify");
+const { approveVendorApplication, rejectVendorApplication, restoreVendor, submitVendorApplication, suspendVendor } = await import("./actions");
 
 const SECRET = "abcd";
 const customer = { id: "u1", name: "A", email: "a@x.lk", role: "CUSTOMER" as const };
@@ -202,5 +202,40 @@ describe("rejectVendorApplication", () => {
     const result = await rejectVendorApplication(undefined, idForm({ reason: "NIC photo is blurry" }));
     expect(result?.error).toMatch(/Only pending/);
     expect(notifyVendorReviewed).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ["suspendVendor", suspendVendor, "APPROVED", { status: "SUSPENDED", suspendedAt: expect.any(Date), suspensionReason: "Selling fakes" }, "vendor.suspend"],
+  ["restoreVendor", restoreVendor, "SUSPENDED", { status: "APPROVED", suspendedAt: null, suspensionReason: null }, "vendor.restore"],
+] as const)("%s", (_name, action, from, data, audit) => {
+  const input = (reason = "Selling fakes") => {
+    const fd = new FormData();
+    fd.set("vendorId", "v1");
+    fd.set("reason", reason);
+    return fd;
+  };
+
+  it("is admin-only", async () => {
+    vi.mocked(requireRole).mockRejectedValueOnce(new Error("REDIRECT:/forbidden"));
+    await expect(action(undefined, input())).rejects.toThrow("REDIRECT:/forbidden");
+    expect(requireRole).toHaveBeenCalledWith(["ADMIN"]);
+    expect(tx.vendor.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("changes the status, audits the reason and tells the shop", async () => {
+    tx.vendor.updateMany.mockResolvedValueOnce({ count: 1 });
+    expect(await action(undefined, input())).toEqual({ ok: true });
+    expect(tx.vendor.updateMany).toHaveBeenCalledWith({ where: { id: "v1", status: from }, data });
+    expect(tx.adminAuditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: audit, targetId: "v1", note: "Selling fakes" }) });
+    expect(notifyVendorSuspension).toHaveBeenCalledWith("v1");
+  });
+
+  it("needs a reason and the right current status", async () => {
+    expect((await action(undefined, input("no")))?.error).toMatch(/reason/i);
+    tx.vendor.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect((await action(undefined, input()))?.error).toMatch(/suspended/);
+    expect(tx.adminAuditLog.create).not.toHaveBeenCalled();
+    expect(notifyVendorSuspension).not.toHaveBeenCalled();
   });
 });

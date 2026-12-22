@@ -22,7 +22,7 @@ export default function VendorPage() {
 
 async function Overview() {
   const user = await requireRole(["VENDOR"], "/vendor");
-  const vendor = await db.vendor.findUnique({ where: { userId: user.id }, select: { id: true, shopName: true, deliveryFeeCents: true } });
+  const vendor = await db.vendor.findUnique({ where: { userId: user.id }, select: { id: true, shopName: true, status: true, deliveryFeeCents: true } });
   if (!vendor) return <p className="mt-4 text-muted-foreground">Signed in as {user.email}. No shop found.</p>;
   const now = new Date();
   const [live, allowance, pendingOrders, newBookings, openReturns, cashToRecord] = await Promise.all([
@@ -41,7 +41,7 @@ async function Overview() {
       <p className="mt-4 text-muted-foreground">
         {vendor.shopName} · signed in as {user.email}
       </p>
-      {vendor.deliveryFeeCents === null && (
+      {vendor.deliveryFeeCents === null && vendor.status !== "SUSPENDED" && (
         <p className="mt-6 rounded-xl border border-neon-pink p-4 text-sm">
           Customers can&apos;t order from your shop until you{" "}
           <Link href="/vendor/delivery" className="text-neon-cyan hover:underline">

@@ -9,8 +9,8 @@ All eight Phase 1 items are built and pass their tests. Ready for the owner's re
 
 | Check | Result |
 |---|---|
-| Unit tests (`npm test`) | 632/632 |
-| Real-database tests (`npm run test:db`) | 46/46 |
+| Unit tests (`npm test`) | 648/648 |
+| Real-database tests (`npm run test:db`) | 50/50 |
 | Browser test, full COD cycle (`npm run test:e2e`) | 1/1 |
 | Lint, typecheck, production build | pass |
 | Upgrade of a database that already holds an old paid order | pass: the order is unchanged, no ledger entries are made |
@@ -59,7 +59,7 @@ Settings checked on the Vercel project on 2026-12-22, by name only. Settings sha
 
 **Release steps**
 
-4. Back up the Production database and run all four new migrations **before** the new code goes live.
+4. Back up the Production database and run all five new migrations **before** the new code goes live.
 5. Every existing shop sets its delivery fee. **A shop without one can't take orders** once the code is live.
 6. Try the release on Preview first. Preview has no `DATABASE_URL` now, but its current build (1 December) shows the same product IDs as Production and probably still uses that database. Until Preview has its own database and a new build, treat changes made there as real.
 
