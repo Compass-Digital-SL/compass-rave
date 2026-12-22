@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER_TERMS_VERSION } from "@/lib/policies/rules";
 import { signParams } from "@/lib/uploads/cloudinary";
 
 vi.mock("server-only", () => ({}));
@@ -17,6 +18,7 @@ const tx = {
   user: { update: vi.fn(), updateMany: vi.fn() },
   vendor: { create: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
   adminAuditLog: { create: vi.fn() },
+  sellerTermsAcceptance: { createMany: vi.fn() },
 };
 vi.mock("@/lib/db", () => ({
   db: {
@@ -41,6 +43,7 @@ function signedDoc(publicId = "acyncravers/vendor-applications/u1/nic") {
 function applicationForm(docs = [signedDoc()]) {
   const fd = new FormData();
   const fields: Record<string, string> = {
+    sellerTerms: SELLER_TERMS_VERSION,
     shopName: "Glow Gear",
     description: "",
     phone: "0771234567",
@@ -81,7 +84,17 @@ describe("submitVendorApplication", () => {
       status: "PENDING",
       brNumber: null,
       documentUrls: ["acyncravers/vendor-applications/u1/nic.jpg"],
+      termsAccepted: { create: { version: SELLER_TERMS_VERSION } },
     });
+  });
+
+  it("needs the current seller terms to be accepted", async () => {
+    for (const change of [(fd: FormData) => fd.delete("sellerTerms"), (fd: FormData) => fd.set("sellerTerms", "old")]) {
+      const fd = applicationForm();
+      change(fd);
+      expect((await submitVendorApplication(undefined, fd))?.error).toMatch(/seller terms/);
+    }
+    expect(db.$transaction).not.toHaveBeenCalled();
   });
 
   it("blocks a duplicate while an application is pending", async () => {
@@ -100,11 +113,13 @@ describe("submitVendorApplication", () => {
   it("re-submits a REJECTED application back to PENDING and clears the reason", async () => {
     vendorFindUnique.mockResolvedValueOnce({ status: "REJECTED" } as never);
     tx.vendor.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.vendor.findUniqueOrThrow.mockResolvedValueOnce({ id: "v1" });
     expect(await submitVendorApplication(undefined, applicationForm())).toEqual({ ok: true });
     expect(tx.vendor.updateMany).toHaveBeenCalledWith({
       where: { userId: "u1", status: "REJECTED" },
       data: expect.objectContaining({ status: "PENDING", rejectionReason: null }),
     });
+    expect(tx.sellerTermsAcceptance.createMany).toHaveBeenCalledWith({ data: { vendorId: "v1", version: SELLER_TERMS_VERSION }, skipDuplicates: true });
     expect(tx.vendor.create).not.toHaveBeenCalled();
   });
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireRole } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
+import { SELLER_TERMS_VERSION } from "@/lib/policies/rules";
 
 /** Server-side guard for every /vendor route (the proxy check is only optimistic). */
 export default function VendorLayout({ children }: LayoutProps<"/vendor">) {
@@ -14,7 +15,7 @@ export default function VendorLayout({ children }: LayoutProps<"/vendor">) {
 
 async function VendorGate({ children }: { children: React.ReactNode }) {
   const user = await requireRole(["VENDOR"], "/vendor");
-  const shop = await db.vendor.findUnique({ where: { userId: user.id }, select: { status: true, suspensionReason: true } });
+  const shop = await db.vendor.findUnique({ where: { userId: user.id }, select: { status: true, suspensionReason: true, termsAccepted: { where: { version: SELLER_TERMS_VERSION }, select: { id: true } } } });
   return (
     <>
       {shop?.status === "SUSPENDED" && (
@@ -29,6 +30,16 @@ async function VendorGate({ children }: { children: React.ReactNode }) {
               </Link>
             </p>
           </div>
+        </div>
+      )}
+      {shop && shop.termsAccepted.length === 0 && (
+        <div role="status" className="mx-auto mt-8 max-w-5xl px-4">
+          <p className="rounded-xl border border-neon-lime p-4 text-sm">
+            Please read and accept the current seller terms.{" "}
+            <Link href="/vendor/terms" className="text-neon-cyan hover:underline">
+              Read and accept →
+            </Link>
+          </p>
         </div>
       )}
       {children}

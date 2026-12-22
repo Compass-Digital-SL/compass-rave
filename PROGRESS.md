@@ -17,7 +17,7 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 
 ## Current task
 - T-37 COD-first launch built and tested on its branch; awaiting owner review (no merge or deploy yet). T-38 PayHere marketplace: send the questions in docs/PAYHERE_MARKETPLACE_QUESTIONS.md.
-- Marketplace benchmark: launch-blocker (P0) list approved 2026-12-22: [report](docs/MARKETPLACE_BENCHMARK_REPORT.md) · [roadmap](docs/MARKETPLACE_FEATURE_ROADMAP.md) · [backlog](docs/MARKETPLACE_FEATURE_BACKLOG.md). T-25, T-26, T-27, T-29, MP-02 and MP-03 (attempt limits, guest cash-order cap, password reset, phone header, shop contact, shop suspension) built on this branch, awaiting review; next P0: MP-01.
+- Marketplace benchmark: launch-blocker (P0) list approved 2026-12-22: [report](docs/MARKETPLACE_BENCHMARK_REPORT.md) · [roadmap](docs/MARKETPLACE_FEATURE_ROADMAP.md) · [backlog](docs/MARKETPLACE_FEATURE_BACKLOG.md). T-25, T-26, T-27, T-29, MP-01, MP-02 and MP-03 (attempt limits, guest cash-order cap, password reset, phone header, policy pages, shop contact, shop suspension) built on this branch, awaiting review; all P0 code is built; the policy text is a draft: [POLICY_REVIEW.md](docs/POLICY_REVIEW.md).
 - Demo shops (branch `demo-shops-prep`): `Vendor.isDemo` (browsable, never purchasable) + 3 demo shops / 30 products prepared and verified locally; report approved 2026-12-21. Production import not run — needs Cloudinary keys, merge + deploy, `vendor_is_demo` migration, then approval of the Production dry-run (docs/DEMO_SHOPS_AND_PRODUCTS_REPORT.md).
 - Partial: T-04, T-05, T-06, T-08, T-20, T-22 partial (awaiting Cloudinary keys), T-07 + T-11 + T-21 partial (awaiting PayHere sandbox keys), awaiting review/commit
 

@@ -8,6 +8,7 @@
 - [ ] Accounts: Neon, Vercel, Cloudinary, PayHere (merchant, live after sandbox sign-off), Notify.lk (approved sender ID), Resend (verified sending domain), Google OAuth (optional).
 - [ ] Finish the pending manual checks in PROGRESS.md with real keys (Cloudinary T-04/05/06/08/20/22, PayHere T-07/T-11, live notifications T-13).
 - [ ] `npm run lint && npm run typecheck && npm test && npm run test:e2e && npm run build` all pass on the commit to deploy.
+- [ ] Policy text final and checked by a lawyer; `SELLER_TERMS_VERSION` is no longer a draft ([POLICY_REVIEW.md](POLICY_REVIEW.md)).
 - [ ] Owner approves the first commit + push to `origin/main`.
 
 ## 1. Database — Neon

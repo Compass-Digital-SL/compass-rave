@@ -219,8 +219,21 @@ model Vendor {
   rentalBookings RentalBooking[]
   deliveryRates  VendorDeliveryRate[]
   ledgerEntries  VendorLedgerEntry[]
+  termsAccepted  SellerTermsAcceptance[]
 
   @@index([status])
+}
+
+/// A shop accepted one version of the seller terms (MP-01). Rows are only added, never changed.
+model SellerTermsAcceptance {
+  id         String   @id @default(cuid())
+  vendorId   String
+  version    String
+  acceptedAt DateTime @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, version])
 }
 
 /// A shop's delivery fee for one district, instead of its flat fee (T-37).

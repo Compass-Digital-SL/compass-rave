@@ -37,6 +37,7 @@
 | T-29 | Phone and tablet header | — | S | ☑ on branch, awaiting review |
 | MP-03 | Suspend a shop, hide a rental | — | M | ☑ on branch, awaiting review |
 | MP-02 | Shop contact buttons and Help page | — | S | ☑ on branch, awaiting review; needs `HELP_WHATSAPP` / `HELP_EMAIL` |
+| MP-01 | Policy pages and recorded consent | — | M | ☑ code on branch, awaiting review; text is a draft ([POLICY_REVIEW.md](POLICY_REVIEW.md)) |
 
 T-23–T-36 are the QA fix tasks (T-25, T-26, T-27 and T-29 are built); details on branch `docs/qa-fix-plan`.
 
@@ -236,6 +237,12 @@ Size: S ≈ one sitting · M ≈ one or two · L = split before starting
 - **Buttons:** WhatsApp (wa.me link, message already written) and call, on the order page (order number), booking page (booking number) and shop page. Never for demo shops (`publicContactPhone`). They stay on open orders while a shop is suspended.
 - **Platform help:** `/help`, linked from every footer, shows `HELP_WHATSAPP` and `HELP_EMAIL`. Until one is set it says details are coming. Redeploy after changing them.
 - **Status:** ☑ 2026-12-22. 653 unit and 50 database tests, E2E, lint, typecheck and build pass; flow checked in a production build at 360 px. No WhatsApp message was really sent. Needs migration `20261222235000_vendor_contact_phone` before the code goes live. Not merged or deployed.
+
+### MP-01 — Policy pages and recorded consent
+- **Pages:** terms, privacy, returns, delivery, prohibited items and seller terms under `/policies/`, linked from every footer. Checkout, booking and sign-up link the ones that matter there. The returns page reads the return window from the settings on each visit.
+- **Consent:** `SellerTermsAcceptance` stores shop, version and time; rows are only added. An application is refused without the current version. Existing shops see a banner and accept at `/vendor/terms`; a new `SELLER_TERMS_VERSION` asks everyone again. Not accepting doesn't block selling. Admins see it on the shop's page.
+- **Draft:** while the version starts with `draft`, every policy page says it isn't final. Steps to finish: [POLICY_REVIEW.md](POLICY_REVIEW.md).
+- **Status:** ☑ code 2026-12-22. 657 unit and 52 database tests, E2E, lint, typecheck and build pass; flow checked in a production build at 360 px. ☐ Text needs the owner and a lawyer. Needs migration `20261222240000_seller_terms_acceptance` before the code goes live. Not merged or deployed.
 
 ### T-38 — PayHere marketplace payments
 - **Scope:** pick and build the model PayHere confirms. Findings, options and the questions to send: [PAYHERE_MARKETPLACE_QUESTIONS.md](PAYHERE_MARKETPLACE_QUESTIONS.md).

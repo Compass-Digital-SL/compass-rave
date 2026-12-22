@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/admin/audit";
 import { requireRole, requireUser } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { notifyVendorReviewed, notifyVendorSuspension } from "@/lib/notifications/notify";
+import { SELLER_TERMS_VERSION, TERMS_ERROR, acceptsCurrentTerms } from "@/lib/policies/rules";
 import { applicationGate, slugify } from "./application";
 import { contactPhoneSchema } from "./contact";
 import { verifyApplicationDocuments } from "./documents";
@@ -62,6 +63,7 @@ export async function submitVendorApplication(_prev: FormState, formData: FormDa
     documents: parseDocuments(formData.get("documents")),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check your details." };
+  if (!acceptsCurrentTerms(formData.get("sellerTerms"))) return { error: TERMS_ERROR };
 
   const existing = await db.vendor.findUnique({ where: { userId: user.id }, select: { status: true } });
   const gate = applicationGate(user.role, existing);
@@ -90,7 +92,7 @@ export async function submitVendorApplication(_prev: FormState, formData: FormDa
     await db.$transaction(async (tx) => {
       await tx.user.update({ where: { id: user.id }, data: { phone } });
       if (gate.mode === "create") {
-        await tx.vendor.create({ data: { ...data, userId: user.id } });
+        await tx.vendor.create({ data: { ...data, userId: user.id, termsAccepted: { create: { version: SELLER_TERMS_VERSION } } } });
         return;
       }
       // Only a still-rejected application flips back to PENDING (guards against double submits).
@@ -99,6 +101,8 @@ export async function submitVendorApplication(_prev: FormState, formData: FormDa
         data,
       });
       if (count !== 1) throw new ApplicationConflict();
+      const { id: vendorId } = await tx.vendor.findUniqueOrThrow({ where: { userId: user.id }, select: { id: true } });
+      await acceptTerms(tx, vendorId);
     });
   } catch (error) {
     if (error instanceof ApplicationConflict || isUniqueViolation(error)) {
@@ -112,6 +116,22 @@ export async function submitVendorApplication(_prev: FormState, formData: FormDa
 }
 
 class ApplicationConflict extends Error {}
+
+/** Records the current version once; accepting it again keeps the first date. */
+async function acceptTerms(tx: Pick<typeof db, "sellerTermsAcceptance">, vendorId: string): Promise<void> {
+  await tx.sellerTermsAcceptance.createMany({ data: { vendorId, version: SELLER_TERMS_VERSION }, skipDuplicates: true });
+}
+
+/** Shop: accept the current seller terms (shops from before they existed, or after a new version). */
+export async function acceptSellerTerms(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireRole(["VENDOR"], "/vendor/terms");
+  if (!acceptsCurrentTerms(formData.get("sellerTerms"))) return { error: TERMS_ERROR };
+  const vendor = await db.vendor.findUnique({ where: { userId: user.id }, select: { id: true } });
+  if (!vendor) return { error: "No shop found for your account." };
+  await acceptTerms(db, vendor.id);
+  refresh();
+  return { ok: true };
+}
 
 /** Admin: PENDING → APPROVED and the applicant becomes a VENDOR, atomically. */
 export async function approveVendorApplication(_prev: FormState, formData: FormData): Promise<FormState> {
