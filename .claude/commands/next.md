@@ -36,3 +36,9 @@ file — it lives in Jira, so it survives `/clear`, fresh clones and switching m
 - If a step's prompt says to stop and ask me for a product decision, stop and ask.
 - If no `[ ]` remains in any subtask, say the plan is complete and summarise what is left for me.
 - If the Atlassian MCP is not connected, tell me — you cannot read the plan without it.
+
+## Branch workflow (see WORKFLOW.md)
+- Work happens on the `develop` integration branch (the repo default), never on `main`.
+- Each step is its own branch off `develop` named `step/<id>-<slug>` (e.g. `step/3.2.4-retry-after`) and merges into `develop` via a pull request.
+- `main` is protected — the pristine release line. Only one PR, `develop → main`, ships it, at the end of the project.
+- You still never commit, push or deploy inside a step; the human opens the branch/PR and merges after review.
