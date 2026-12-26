@@ -1,27 +1,27 @@
 # acyncravers.lk — Launch checklist (Phase 1)
 
-> Steps to take the app live on Vercel + Neon. Nothing here is done yet; each deploy needs owner approval.
+> Steps to take the app live on Vercel + Neon. An initial COD build is already deployed to production at https://acyncravers-lk.vercel.app (a `vercel.app` URL, not the real domain); ticked items below are done, the rest remain. Each deploy needs owner approval.
 > Env keys are documented in [`.env.example`](../.env.example); open items live in [PROGRESS.md](../PROGRESS.md).
 
 ## 0. Before launch (owner decisions / accounts)
 - [ ] Vercel plan: Hobby is for non-commercial use only — a marketplace needs **Pro** (owner).
 - [ ] Accounts: Neon, Vercel, Cloudinary, PayHere (merchant, live after sandbox sign-off), Notify.lk (approved sender ID), Resend (verified sending domain), Google OAuth (optional).
 - [ ] Finish the pending manual checks in PROGRESS.md with real keys (Cloudinary T-04/05/06/08/20/22, PayHere T-07/T-11, live notifications T-13).
-- [ ] `npm run lint && npm run typecheck && npm test && npm run test:e2e && npm run build` all pass on the commit to deploy.
-- [ ] Owner approves the first commit + push to `origin/main`.
+- [x] `npm run lint && npm run typecheck && npm test && npm run test:e2e && npm run build` all pass on the commit to deploy. (Last verified 2026-12-22: tests 608/608, DB 35/35, E2E 1/1, lint, typecheck, build all green.)
+- [x] Owner approved the first commit + push to `origin/main` (10 commits, `ac934dc`→`2a4fddd`).
 
 ## 1. Database — Neon
-- [ ] Create a Neon project, region **AWS ap-southeast-1 (Singapore)** (closest to Sri Lanka), Postgres 16+.
+- [x] Create a Neon project, region **AWS ap-southeast-1 (Singapore)** (closest to Sri Lanka), Postgres 16+. (Neon Singapore project exists with all 11 migrations + seed.)
 - [ ] Copy two connection strings: **pooled** (`…-pooler…`, for the app) and **direct** (for migrations). Both with `?sslmode=require`.
-- [ ] Apply migrations with the direct URL from your machine:
+- [x] Apply migrations with the direct URL from your machine (all 11 applied on Neon):
   `DATABASE_URL="<direct url>" npx prisma migrate deploy`
-- [ ] Seed once (admin, plans, categories): `DATABASE_URL="<direct url>" SEED_ADMIN_EMAIL=<admin email> SEED_ADMIN_PASSWORD=<strong password> npx prisma db seed` — then sign in and change nothing else by hand.
+- [x] Seed once (admin, plans, categories) — done (admin, 3 plans, 6 categories on Neon): `DATABASE_URL="<direct url>" SEED_ADMIN_EMAIL=<admin email> SEED_ADMIN_PASSWORD=<strong password> npx prisma db seed` — then sign in and change nothing else by hand.
 - [ ] Every later release with a new migration: run `migrate deploy` (direct URL) **before** promoting the deploy.
 - [ ] Enable Neon point-in-time restore / note the retention of the chosen plan.
 
 ## 2. Vercel project
-- [ ] Import the GitHub repo; framework Next.js; build `npm run build` (`postinstall` runs `prisma generate`); Node 22.
-- [ ] Function region **sin1 (Singapore)**, same area as Neon.
+- [x] Import the GitHub repo; framework Next.js; build `npm run build` (`postinstall` runs `prisma generate`); Node 22. (Project imported and deploying.)
+- [x] Function region **sin1 (Singapore)**, same area as Neon. (Set in `vercel.json`.)
 - [ ] Environment variables (Production; Preview gets its own DB branch or stays off):
 
 | Key | Value |

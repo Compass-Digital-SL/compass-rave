@@ -1,10 +1,10 @@
 # acyncravers.lk — Progress
 
 > Current state only — not a diary. One line per item; detail lives in the plan or Git.
-> **Last updated:** 2026-12-22 · **Branch:** `claude/sweet-pascal-y0fc38` (T-37, from `main` `e6cc496`)
+> **Last updated:** 2026-12-24 · **Branch:** `develop` (integration branch; `main` is the protected release line, 10 commits `ac934dc`→`2a4fddd`)
 
 ## Status
-T-01–T-03 done: themed Next.js 16 app, Prisma 7 Phase 1 schema + seed, Auth.js email/password (+ Google when configured) with server-side role guards. T-04 image upload built, real upload unverified (no Cloudinary keys). T-05 vendor application + admin review built; browser end-to-end unverified (same keys). T-06 plans + bank-slip subscriptions + expiry built; real slip upload unverified (same keys). T-08 vendor product CRUD (variants, images, plan limit) built; real image upload unverified (same keys). T-09 storefront (home rows, `/shop` search + filters, category, vendor shop and product pages, SEO metadata) done. T-10 cart + COD checkout (guest or signed-in, per-vendor split, transactional stock decrement, confirmation page) done. T-12 vendor order handling (`/vendor/orders`: confirm / ship with courier + tracking / deliver / cancel with stock restore) + customer tracking (`/orders`, guest lookup by order no. + phone) done. T-13 SMS (Notify.lk) + email (Resend) notifications for order placed, shipped, vendor approved/rejected, subscription due/expired done in test mode (messages logged; live sending needs accounts). T-14 admin panel (dashboard, categories, product hide, orders + COD mark-paid, users, audit log of every admin action) done. T-16 reviews & ratings (verified buyers, product + shop averages, admin hide) done. T-17 wishlist (save/remove on the product page, `/wishlist`) done. Nothing committed yet.
+T-01–T-03 done: themed Next.js 16 app, Prisma 7 Phase 1 schema + seed, Auth.js email/password (+ Google when configured) with server-side role guards. T-04 image upload built, real upload unverified (no Cloudinary keys). T-05 vendor application + admin review built; browser end-to-end unverified (same keys). T-06 plans + bank-slip subscriptions + expiry built; real slip upload unverified (same keys). T-08 vendor product CRUD (variants, images, plan limit) built; real image upload unverified (same keys). T-09 storefront (home rows, `/shop` search + filters, category, vendor shop and product pages, SEO metadata) done. T-10 cart + COD checkout (guest or signed-in, per-vendor split, transactional stock decrement, confirmation page) done. T-12 vendor order handling (`/vendor/orders`: confirm / ship with courier + tracking / deliver / cancel with stock restore) + customer tracking (`/orders`, guest lookup by order no. + phone) done. T-13 SMS (Notify.lk) + email (Resend) notifications for order placed, shipped, vendor approved/rejected, subscription due/expired done in test mode (messages logged; live sending needs accounts). T-14 admin panel (dashboard, categories, product hide, orders + COD mark-paid, users, audit log of every admin action) done. T-16 reviews & ratings (verified buyers, product + shop averages, admin hide) done. T-17 wishlist (save/remove on the product page, `/wishlist`) done. All of T-01–T-22 are committed on `main` (initial commit `ac934dc`); later T-25/T-26/T-37 work is committed too.
 T-18 coupons (admin-wide + shop codes, % or fixed, expiry, usage limit; applied per VendorOrder at checkout; `/admin/coupons`, `/vendor/coupons`) done.
 T-19 featured product slots (vendors feature/unfeature at `/vendor/products` up to the plan's slots; home Featured row) done.
 T-20 rental listings (vendor CRUD at `/vendor/rentals`, public `/rentals` + detail, shop page row; rentals share the plan's listing limit with products) built; real image upload unverified (Cloudinary keys).
@@ -12,7 +12,7 @@ T-22 event listings (admin CRUD at `/admin/events`, audited; public `/events` up
 T-07 PayHere recurring subscriptions (vendor "Pay by card" monthly auto-renew at `/vendor/subscription`, signed `notify_url` webhook activates/extends, turn auto-renew off) built; sandbox payment unverified (no PayHere credentials).
 T-11 PayHere order checkout (card option at `/checkout`, unpaid card orders hold stock for 60 min and stay hidden from shops until the signed notify marks them PAID; failed/cancelled/abandoned → released with stock + coupon use back; pay-now/cancel on the order page) built; sandbox payment unverified (no PayHere credentials).
 T-21 rental bookings (request dates on the rental page → shop quotes price + deposit at `/vendor/bookings` → customer accepts at `/bookings/<no>` with the deposit on delivery or by PayHere card; availability by day under a rental-row lock; decline/cancel/deposit received/completed; SMS/email each step in test mode) built; sandbox deposit payment unverified (no PayHere credentials).
-T-15 Phase 1 E2E (`npm run test:e2e`: Playwright, apply → approve → bank-slip subscribe → add product → guest COD order → confirm + ship, SMS checked in the test-mode log; Cloudinary mocked in the browser; own dev server on a fresh `acyncravers_e2e` DB) + launch checklist ([docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md): Neon, Vercel, env, domain, smoke test) done; nothing deployed.
+T-15 Phase 1 E2E (`npm run test:e2e`: Playwright, apply → approve → bank-slip subscribe → add product → guest COD order → confirm + ship, SMS checked in the test-mode log; Cloudinary mocked in the browser; own dev server on a fresh `acyncravers_e2e` DB) + launch checklist ([docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md): Neon, Vercel, env, domain, smoke test) done; the initial COD build is deployed to production at https://acyncravers-lk.vercel.app (from `ac934dc`).
 Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md)
 
 ## Current task
@@ -22,29 +22,29 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 - Partial: T-04, T-05, T-06, T-08, T-20, T-22 partial (awaiting Cloudinary keys), T-07 + T-11 + T-21 partial (awaiting PayHere sandbox keys), awaiting review/commit
 
 ## Completed
-- Planning + workflow docs — uncommitted
-- T-01 Project setup + dark neon theme — uncommitted
-- T-02 Database schema (Phase 1) + seed — uncommitted
-- T-03 Auth + role guards — uncommitted
-- T-04 Image upload — ◐ partial (real upload unverified), uncommitted
-- T-05 Vendor application + admin review — ◐ partial (browser end-to-end unverified), uncommitted
-- T-06 Plans + bank-slip subscriptions + expiry — ◐ partial (real slip upload, cron with secret unverified), uncommitted
-- T-08 Vendor product management — ◐ partial (real image upload unverified), uncommitted
-- T-09 Storefront pages — uncommitted
-- T-10 Cart + checkout (COD, guest, split) — uncommitted
-- T-12 Vendor order handling + tracking — uncommitted
-- T-13 SMS + email notifications — uncommitted (test mode; live delivery unverified)
-- T-14 Admin panel — uncommitted
-- T-16 Reviews & ratings — uncommitted
-- T-17 Wishlist — uncommitted
-- T-18 Coupons — uncommitted
-- T-19 Featured product slots — uncommitted
-- T-20 Rental listings — ◐ partial (real image upload unverified), uncommitted
-- T-22 Event listings (admin) — ◐ partial (real poster upload unverified), uncommitted
-- T-07 PayHere recurring subscriptions — ◐ partial (sandbox payment + cancel API unverified), uncommitted
-- T-11 PayHere order checkout — ◐ partial (real sandbox payment unverified), uncommitted
-- T-15 Phase 1 E2E test + launch prep — uncommitted (not deployed)
-- T-21 Rental booking requests + deposit — ◐ partial (real sandbox deposit payment unverified), uncommitted
+- Planning + workflow docs — committed on `main`
+- T-01 Project setup + dark neon theme — committed on `main`
+- T-02 Database schema (Phase 1) + seed — committed on `main`
+- T-03 Auth + role guards — committed on `main`
+- T-04 Image upload — ◐ partial (real upload unverified)
+- T-05 Vendor application + admin review — ◐ partial (browser end-to-end unverified)
+- T-06 Plans + bank-slip subscriptions + expiry — ◐ partial (real slip upload, cron with secret unverified)
+- T-08 Vendor product management — ◐ partial (real image upload unverified)
+- T-09 Storefront pages — committed on `main`
+- T-10 Cart + checkout (COD, guest, split) — committed on `main`
+- T-12 Vendor order handling + tracking — committed on `main`
+- T-13 SMS + email notifications — committed on `main` (test mode; live delivery unverified)
+- T-14 Admin panel — committed on `main`
+- T-16 Reviews & ratings — committed on `main`
+- T-17 Wishlist — committed on `main`
+- T-18 Coupons — committed on `main`
+- T-19 Featured product slots — committed on `main`
+- T-20 Rental listings — ◐ partial (real image upload unverified)
+- T-22 Event listings (admin) — ◐ partial (real poster upload unverified)
+- T-07 PayHere recurring subscriptions — ◐ partial (sandbox payment + cancel API unverified)
+- T-11 PayHere order checkout — ◐ partial (real sandbox payment unverified)
+- T-15 Phase 1 E2E test + launch prep — committed on `main`; initial COD build deployed to production
+- T-21 Rental booking requests + deposit — ◐ partial (real sandbox deposit payment unverified)
 
 ## Pending
 - T-04: add `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` to `.env`, then upload a JPEG at `/dev/upload` (signed in) and confirm a `res.cloudinary.com` URL + preview.
@@ -60,6 +60,7 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 - Launch steps: docs/LAUNCH_CHECKLIST.md (owner approval).
 
 ## Blockers / known issues
+- Vercel hosting (verified 2026-12-25 via the Vercel integration): the only reachable Vercel account is team **infocompassdigital-1623**, on the **Hobby** plan, and it holds a single project `compass-digital-next` — the `acyncravers-lk` project is **not** in it, confirming the audit finding that the live deployment sits outside the Compass Digital team (a personal/other account this integration can't read). Consequences: (a) **not on Pro** — a marketplace needs Pro, so the project must first be transferred into a Pro Compass team (docs/HOSTING.md, task 1.4.1); (b) the production **commit SHA and env vars** (`CLOUDINARY_*`, `PLATFORM_BANK_DETAILS`, PayHere, SMS/email) **cannot be verified** until the project is in a reachable account. External signal: `https://acyncravers-lk.vercel.app` returns HTTP 200 but its homepage cache `Age` was ~4.1 days on 2026-12-25, so it has **not** been redeployed since ~2026-12-21 and is almost certainly still serving the earlier build (not the current `main` tip with the T-37 COD accounting). Owner action: hand over / transfer the Vercel project per docs/HOSTING.md, then redeploy from the current `main` and confirm env vars.
 - Launch blockers (T-37): see the list in docs/COD_LAUNCH_QA_REPORT.md; first are the missing Production settings for Cloudinary, bank details, SMS and email.
 - T-37: a shop with no delivery fee can't take orders (existing shops too, once deployed). Open owner decisions: return window, how often shops settle.
 - All `package-lock.json` download URLs point to a mirror (`repo.huaweicloud.com`); installs fail where it is blocked.
@@ -67,7 +68,7 @@ Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · Map: [docs/P
 - PayHere sandbox credentials needed to verify T-07 and T-11 (owner): merchant ID/secret, Business App ID/secret for cancel; `notify_url` must be publicly reachable (tunnel in dev, the real domain on Vercel).
 - PayHere (T-07): order id `SUB-<subscriptionId>-<time>`; only `AUTHORIZATION_SUCCESS`/`RECURRING_INSTALLMENT_SUCCESS` with status 2 extend (one month each, from the current end); failed retries and chargebacks are only logged (no admin alert, no refund flow); a first charge that differs from the current plan price (e.g. admin changed it mid-checkout) is logged and does not activate — admin must sort it out by hand; abandoned checkouts leave a PENDING PayHere subscription (reused on the next try); no vendor notification on card activation/renewal/stop; admin can't cancel a vendor's auto-renew; PayHere live API calls need the server IP whitelisted (T-15).
 - PayHere orders (T-11): order id `ORD-<orderId>-<time>` on the shared `/api/payhere/notify` (dispatch by prefix); PAID only for status 2, LKR and exactly the order total (otherwise logged); -1/-2 release the unpaid order; chargebacks (-3) only logged; no refund flow — a shop cancelling part of a paid card order, a second payment, or a payment arriving after the order was released (logged `paid after it was cancelled`, order shows PAID with all parts cancelled) need a manual refund; abandoned card orders are released only when a later checkout runs or the daily cron (`/api/cron/subscriptions`) runs, so stock can stay held longer than 60 min on a quiet site; admin can't mark a card order paid/refunded by hand; no notification on payment failure/release.
-- Live on Vercel (`comdigi/acyncravers-lk`, https://acyncravers-lk.vercel.app) from `ac934dc`; `2bc8276` (sin1 region) pushed but not deployed — redeploy after adding the Cloudinary keys. Neon (Singapore) has all 11 migrations + seed (admin, 3 plans, 6 categories) and demo data: "Test Vendor (demo)" with an active Basic plan to 2026-12-31 and one product ("T shirt") — remove before real launch. Vercel production is missing `CLOUDINARY_*` and `PLATFORM_BANK_DETAILS`.
+- Live on Vercel at https://acyncravers-lk.vercel.app (project `comdigi/acyncravers-lk`). An earlier read reported it built from `ac934dc`, with `2bc8276` (sin1 region) pushed but not deployed and Production missing `CLOUDINARY_*` and `PLATFORM_BANK_DETAILS` — but the project is **not** in a Vercel account this integration can reach, so the current production commit and env vars can't be confirmed (see the Vercel hosting blocker above). Treat those specifics as unverified; after transfer, redeploy from the current `main` and re-check env vars. Neon (Singapore) has all 11 migrations + seed (admin, 3 plans, 6 categories) and demo data: "Test Vendor (demo)" with an active Basic plan to 2026-12-31 and one product ("T shirt") — remove before real launch.
 - Launch (T-15): deployed on a vercel.app URL; domain, Vercel plan (Pro: Hobby is non-commercial) and the rest of docs/LAUNCH_CHECKLIST.md still open. PayHere's Subscription Manager API needs whitelisted IPs, which Vercel functions don't have (only with Secure Compute) — owner to decide before live card subscriptions.
 - E2E (T-15): covers the COD path only (card checkout hidden: no PayHere keys); uploads are mocked in the browser (real Cloudinary still unverified); one happy-path test (no reject/cancel paths); runs `next dev` on port 3100 with `.next-e2e/` (~270 MB) and drops/recreates the `acyncravers_e2e` DB on every run (name must end in `_e2e`).
 - Google sign-in unverified: needs `AUTH_GOOGLE_ID/SECRET` from owner (redirect `http://localhost:3000/api/auth/callback/google`). Same-email Google sign-in for a password account is refused by Auth.js default (`OAuthAccountNotLinked`).
