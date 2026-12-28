@@ -48,3 +48,6 @@ next-env.d.ts
 # Prisma generated client (npm postinstall runs prisma generate)
 /src/generated/
 shop-import/
+
+# local baseline/verify run logs (step 1.2.1)
+/.baseline-logs/
